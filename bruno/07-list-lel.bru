@@ -1,0 +1,17 @@
+meta {
+  name: 07 - Consultar Símbolos LEL y Similitud LSA
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/lel
+  body: none
+  auth: none
+}
+
+docs {
+  # Consultar Símbolos del LEL y Similitud Semántica (LSA)
+  Lista todos los símbolos del LEL (`Sujeto`, `Objeto`, `Verbo`, `Estado`) con su `notion` y sus `behavioral_responses`, e incluye los pares de símbolos semánticamente similares detectados mediante **Latent Semantic Analysis (LSA)** con `gensim`.
+}
+

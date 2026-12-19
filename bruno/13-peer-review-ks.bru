@@ -1,0 +1,19 @@
+meta {
+  name: 13 - Peer Review sobre Kernel Sentence (Sec. 4.1)
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/kernel-sentences/{{ksId}}/reviews
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "author_name": "Experto del Dominio",
+    "decision": "approve",
+    "comment_text": "Validado con el equipo de negocio."
+  }
+}

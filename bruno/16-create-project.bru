@@ -1,0 +1,25 @@
+meta {
+  name: 16 - Crear Proyecto y Alcance de Dominio (Rol Admin)
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/projects
+  body: json
+  auth: none
+}
+
+headers {
+  X-User-Role: admin
+}
+
+body:json {
+  {
+    "name": "Dominio Bancario - Cuentas de Ahorro",
+    "scope_description": "Gestión de cuentas, depósitos, retiros e intereses.",
+    "out_of_scope": "Diseño técnico, microservicios y arquitectura de base de datos.",
+    "lsa_threshold": 0.75,
+    "strict_mode": true
+  }
+}

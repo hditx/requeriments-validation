@@ -1,0 +1,19 @@
+meta {
+  name: 18 - Editar Noción y Confirmar WSD de Símbolo LEL
+  type: http
+  seq: 18
+}
+
+patch {
+  url: {{baseUrl}}/lel/symbols/{{symbolId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "notion": "Institución financiera que administra cuentas bancarias y fondos.",
+    "is_disambiguated": true,
+    "selected_sense": "bank.n.09"
+  }
+}

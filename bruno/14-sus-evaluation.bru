@@ -1,0 +1,19 @@
+meta {
+  name: 14 - Evaluación de Usabilidad SUS (Sec. 4.2)
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/sus
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "participant_name": "Analista de Requisitos",
+    "participant_role": "Experto del Dominio",
+    "responses": [5, 1, 5, 2, 4, 1, 5, 1, 4, 2]
+  }
+}

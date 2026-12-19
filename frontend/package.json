@@ -1,0 +1,44 @@
+{
+  "name": "req-validation-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "pnpm@9.12.3",
+  "scripts": {
+    "preinstall": "node -e \"if (!process.env.npm_execpath || !process.env.npm_execpath.includes('pnpm')) { console.error('ERROR DE SEGURIDAD: npm/yarn están prohibidos. Utiliza exclusivamente pnpm.'); process.exit(1); }\"",
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview --port 5173",
+    "test": "vitest run",
+    "test:e2e": "vitest run tests/e2e.pipeline.spec.ts tests/e2e.desktop.tauri.spec.ts tests/e2e.methodology.spec.ts",
+    "test:e2e:desktop": "vitest run tests/e2e.desktop.tauri.spec.ts",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.1.1",
+    "pinia": "^2.2.6",
+    "vue": "^3.5.12"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.1.0",
+    "@types/node": "^20.17.0",
+    "@vitejs/plugin-vue": "5.1.4",
+    "@vue/test-utils": "2.4.6",
+    "autoprefixer": "10.4.20",
+    "happy-dom": "14.12.3",
+    "postcss": "8.4.47",
+    "tailwindcss": "3.4.14",
+    "typescript": "5.6.2",
+    "vite": "5.4.10",
+    "vitest": "1.6.0",
+    "vue-tsc": "2.1.8"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "@tauri-apps/cli"
+    ]
+  }
+}

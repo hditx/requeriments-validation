@@ -1,0 +1,32 @@
+meta {
+  name: 03 - Paso 0 y 1 - Crear Requerimiento y Extraer KS
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/requirements
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "source": "Manual Bancario",
+    "original_text": "El cliente abre una cuenta. Si la cuenta tiene un saldo positivo entonces el banco provee el dinero al cliente.",
+    "model": "llama3.1",
+    "auto_approve_valid": false
+  }
+}
+
+docs {
+  # Paso 0 -> Paso 1: Crear Requerimiento y Extraer Kernel Sentences
+  Registra el conocimiento del dominio en lenguaje natural (`RawRequirement`), extrae las Kernel Sentences candidatas mediante Ollama (`llama3.1` o `qwen2.5`) o el extractor determinístico de respaldo, y las valida sintácticamente con `spaCy`.
+  
+  - `auto_approve_valid`: Si es `false` (por defecto), el analista deberá aprobar explícitamente cada KS válida en el paso 05 antes de construir el LEL. Si es `true`, las KS que pasen el filtro NLP se marcan automáticamente como aprobadas.
+}
+

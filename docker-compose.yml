@@ -1,0 +1,85 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: req-validation-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-req_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-req_password}
+      POSTGRES_DB: ${POSTGRES_DB:-req_validation}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-req_user} -d $${POSTGRES_DB:-req_validation}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: req-validation-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: req-validation-ollama-pull
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.1}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - "echo 'Descargando modelo LLM: '$$OLLAMA_MODEL && ollama pull $$OLLAMA_MODEL"
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: req-validation-api
+    ports:
+      - "8000:8000"
+    environment:
+      - OLLAMA_URL=${DOCKER_OLLAMA_URL:-http://ollama:11434/api/generate}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.1}
+      - DATABASE_URL=${DOCKER_DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-req_user}:${POSTGRES_PASSWORD:-req_password}@db:5432/${POSTGRES_DB:-req_validation}}
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: req-validation-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  ollama_data:

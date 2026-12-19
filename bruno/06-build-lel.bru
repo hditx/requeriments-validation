@@ -1,0 +1,30 @@
+meta {
+  name: 06 - Paso 2 - Construir LEL desde KS Aprobadas
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/lel/build
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "requirement_id": {{requirementId}},
+    "require_analyst_approval": true
+  }
+}
+
+docs {
+  # Paso 1 -> Paso 2: Construir Léxico Extendido del Lenguaje (LEL)
+  Genera los símbolos del LEL (`Sujeto`, `Objeto`, `Verbo`, `Estado`), enriquece su `Noción` (WordNet / plantillas de dominio) y vincula sus `Respuestas Comportamentales` exclusivamente a partir de Kernel Sentences validadas y aprobadas.
+  
+  **Restricción Metodológica:** Si no existen Kernel Sentences validadas/aprobadas, devuelve `400 Bad Request` para impedir que se construya el LEL directamente desde texto sin procesar.
+}
+

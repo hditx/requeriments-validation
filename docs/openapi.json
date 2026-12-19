@@ -1,0 +1,1547 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sistema de Ingeniería de Requerimientos (Strict Pipeline)",
+    "description": "Pipeline secuencial estricto: Conocimiento del Dominio -> Kernel Sentences (KS) -> Léxico Extendido del Lenguaje (LEL) -> Base de Conocimiento Formal (Reglas 1-4) + Validación Colaborativa & SUS.",
+    "version": "2.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "description": "Devuelve estado operativo de la API, capacidades NLP reales y delimitaciones del sistema.",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Health Check Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects": {
+      "post": {
+        "summary": "Create Project",
+        "operationId": "create_project_projects_post",
+        "parameters": [
+          {
+            "name": "x-user-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-User-Role"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-User-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Create Project Projects Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Projects",
+        "operationId": "list_projects_projects_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Response List Projects Projects Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}": {
+      "patch": {
+        "summary": "Update Project",
+        "operationId": "update_project_projects__project_id__patch",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "x-user-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-User-Role"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-User-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Update Project Projects  Project Id  Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "summary": "List Users",
+        "operationId": "list_users_users_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Users Users Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create User",
+        "operationId": "create_user_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Create User Users Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/kernel-sentences/validate": {
+      "post": {
+        "summary": "Api Validate Kernel Sentence",
+        "description": "Valida sintácticamente una Kernel Sentence candidata mediante spaCy (Reglas NLP 1–5).",
+        "operationId": "api_validate_kernel_sentence_kernel_sentences_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateKSRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Api Validate Kernel Sentence Kernel Sentences Validate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/requirements/prompt-preview": {
+      "post": {
+        "summary": "Api Preview Extraction Prompt",
+        "description": "Devuelve el prompt exacto y el payload JSON que se envía a Ollama para extraer Kernel Sentences.",
+        "operationId": "api_preview_extraction_prompt_requirements_prompt_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Api Preview Extraction Prompt Requirements Prompt Preview Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/requirements": {
+      "get": {
+        "summary": "List Requirements",
+        "operationId": "list_requirements_requirements_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Requirements Requirements Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Requirement And Extract Ks",
+        "description": "Paso 0 -> Paso 1: Registra el requerimiento en lenguaje natural, extrae Kernel Sentences\ncandidatas (vía Ollama o extractor de respaldo) y las valida sintácticamente con spaCy.",
+        "operationId": "create_requirement_and_extract_ks_requirements_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Create Requirement And Extract Ks Requirements Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/kernel-sentences/{ks_id}": {
+      "patch": {
+        "summary": "Update And Revalidate Kernel Sentence",
+        "description": "Sección 1.3 (Reescritura Iterativa): Permite al analista corregir una Kernel Sentence\nrechazada o en borrador y re-ejecuta automáticamente el filtro sintáctico NLP.",
+        "operationId": "update_and_revalidate_kernel_sentence_kernel_sentences__ks_id__patch",
+        "parameters": [
+          {
+            "name": "ks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Ks Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateKSRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Update And Revalidate Kernel Sentence Kernel Sentences  Ks Id  Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/kernel-sentences/{ks_id}/approve": {
+      "post": {
+        "summary": "Approve Kernel Sentence",
+        "description": "Permite al analista aprobar una Kernel Sentence previamente validada por NLP.",
+        "operationId": "approve_kernel_sentence_kernel_sentences__ks_id__approve_post",
+        "parameters": [
+          {
+            "name": "ks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Ks Id"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-User-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Approve Kernel Sentence Kernel Sentences  Ks Id  Approve Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/kernel-sentences/{ks_id}/reviews": {
+      "post": {
+        "summary": "Add Kernel Sentence Review",
+        "description": "Sección 4.1 (Peer Review): Registra comentario, solicitud de cambios o aprobación de par.",
+        "operationId": "add_kernel_sentence_review_kernel_sentences__ks_id__reviews_post",
+        "parameters": [
+          {
+            "name": "ks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Ks Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Add Kernel Sentence Review Kernel Sentences  Ks Id  Reviews Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Kernel Sentence Reviews",
+        "operationId": "list_kernel_sentence_reviews_kernel_sentences__ks_id__reviews_get",
+        "parameters": [
+          {
+            "name": "ks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Ks Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Response List Kernel Sentence Reviews Kernel Sentences  Ks Id  Reviews Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lel/guiding-questions": {
+      "get": {
+        "summary": "Api Get Lel Guiding Questions",
+        "description": "Devuelve las preguntas guía estandarizadas de la Tabla 2.2 por categoría del LEL.",
+        "operationId": "api_get_lel_guiding_questions_lel_guiding_questions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "object",
+                  "title": "Response Api Get Lel Guiding Questions Lel Guiding Questions Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lel/build": {
+      "post": {
+        "summary": "Api Build Lel",
+        "description": "Paso 1 -> Paso 2: Construye los símbolos del LEL exclusivamente a partir de\nKernel Sentences validadas y aprobadas.",
+        "operationId": "api_build_lel_lel_build_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildLELRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Api Build Lel Lel Build Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lel": {
+      "get": {
+        "summary": "List Lel Symbols",
+        "operationId": "list_lel_symbols_lel_get",
+        "parameters": [
+          {
+            "name": "lsa_threshold",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 0.75,
+              "title": "Lsa Threshold"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response List Lel Symbols Lel Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lel/symbols": {
+      "post": {
+        "summary": "Create Lel Symbol Manual",
+        "description": "Sección 2.2: Crea manualmente un símbolo curado del LEL.\nToda respuesta comportamental provista DEBE pasar validate_kernel_sentence (Guideline 1).",
+        "operationId": "create_lel_symbol_manual_lel_symbols_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLELSymbolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Create Lel Symbol Manual Lel Symbols Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lel/symbols/{symbol_id}": {
+      "patch": {
+        "summary": "Update Lel Symbol",
+        "description": "Permite editar la Noción, categoría y confirmar desambiguación WSD (Regla NLP 6) de un símbolo.",
+        "operationId": "update_lel_symbol_lel_symbols__symbol_id__patch",
+        "parameters": [
+          {
+            "name": "symbol_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Symbol Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLELSymbolRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Update Lel Symbol Lel Symbols  Symbol Id  Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Lel Symbol",
+        "operationId": "delete_lel_symbol_lel_symbols__symbol_id__delete",
+        "parameters": [
+          {
+            "name": "symbol_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Symbol Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Delete Lel Symbol Lel Symbols  Symbol Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lel/symbols/{symbol_id}/responses": {
+      "post": {
+        "summary": "Add Lel Behavioral Response",
+        "description": "Vincula una Kernel Sentence validada como Respuesta Comportamental de un símbolo LEL (Guideline 1).",
+        "operationId": "add_lel_behavioral_response_lel_symbols__symbol_id__responses_post",
+        "parameters": [
+          {
+            "name": "symbol_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Symbol Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddLELResponseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Add Lel Behavioral Response Lel Symbols  Symbol Id  Responses Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/formal/knowledge-base": {
+      "get": {
+        "summary": "Api Get Formal Knowledge Base",
+        "description": "Paso 2 -> Paso 3: Genera la Base de Conocimiento Formal (Reglas 1-4: C, R, P y tuplas restringidas),\nauditoría de directrices del LEL (Guidelines 1-6 + WSD) y diagrama PlantUML.",
+        "operationId": "api_get_formal_knowledge_base_formal_knowledge_base_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Api Get Formal Knowledge Base Formal Knowledge Base Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/formal/plantuml": {
+      "get": {
+        "summary": "Api Get Plantuml",
+        "operationId": "api_get_plantuml_formal_plantuml_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Api Get Plantuml Formal Plantuml Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/formal/audit": {
+      "get": {
+        "summary": "Api Audit Lel",
+        "operationId": "api_audit_lel_formal_audit_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Api Audit Lel Formal Audit Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sus/questions": {
+      "get": {
+        "summary": "Api Get Sus Questions",
+        "description": "Devuelve los 10 ítems estandarizados SUS (Brooke, 1996) y el benchmark empírico.",
+        "operationId": "api_get_sus_questions_sus_questions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Api Get Sus Questions Sus Questions Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sus": {
+      "post": {
+        "summary": "Api Submit Sus Evaluation",
+        "operationId": "api_submit_sus_evaluation_sus_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SUSCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Api Submit Sus Evaluation Sus Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sus/summary": {
+      "get": {
+        "summary": "Api Get Sus Summary",
+        "operationId": "api_get_sus_summary_sus_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Api Get Sus Summary Sus Summary Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddLELResponseRequest": {
+        "properties": {
+          "kernel_sentence_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kernel Sentence Id"
+          },
+          "sentence_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentence Text"
+          }
+        },
+        "type": "object",
+        "title": "AddLELResponseRequest"
+      },
+      "BuildLELRequest": {
+        "properties": {
+          "requirement_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
+          },
+          "require_analyst_approval": {
+            "type": "boolean",
+            "title": "Require Analyst Approval",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "BuildLELRequest"
+      },
+      "CreateLELSymbolRequest": {
+        "properties": {
+          "lemma_name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Lemma Name"
+          },
+          "category": {
+            "$ref": "#/components/schemas/LELCategory"
+          },
+          "notion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notion"
+          },
+          "is_disambiguated": {
+            "type": "boolean",
+            "title": "Is Disambiguated",
+            "default": false
+          },
+          "selected_sense": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Sense"
+          },
+          "behavioral_responses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Behavioral Responses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lemma_name",
+          "category"
+        ],
+        "title": "CreateLELSymbolRequest"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LELCategory": {
+        "type": "string",
+        "enum": [
+          "Sujeto",
+          "Objeto",
+          "Verbo",
+          "Estado"
+        ],
+        "title": "LELCategory"
+      },
+      "ProjectCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "scope_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Description"
+          },
+          "out_of_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Scope"
+          },
+          "lsa_threshold": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.1,
+            "title": "Lsa Threshold",
+            "default": 0.75
+          },
+          "strict_mode": {
+            "type": "boolean",
+            "title": "Strict Mode",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ProjectCreateRequest"
+      },
+      "ProjectUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "scope_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Description"
+          },
+          "out_of_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Scope"
+          },
+          "lsa_threshold": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lsa Threshold"
+          },
+          "strict_mode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strict Mode"
+          }
+        },
+        "type": "object",
+        "title": "ProjectUpdateRequest"
+      },
+      "RequirementCreateRequest": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "Entrevista / Documento"
+          },
+          "original_text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Text"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "default": "llama3.1"
+          },
+          "auto_approve_valid": {
+            "type": "boolean",
+            "title": "Auto Approve Valid",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "original_text"
+        ],
+        "title": "RequirementCreateRequest"
+      },
+      "ReviewCreateRequest": {
+        "properties": {
+          "author_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id"
+          },
+          "author_name": {
+            "type": "string",
+            "title": "Author Name",
+            "default": "Analista"
+          },
+          "decision": {
+            "type": "string",
+            "title": "Decision",
+            "default": "comment"
+          },
+          "comment_text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Comment Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comment_text"
+        ],
+        "title": "ReviewCreateRequest"
+      },
+      "SUSCreateRequest": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "participant_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Participant Name"
+          },
+          "participant_role": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Participant Role",
+            "default": "Analista / Experto del Dominio"
+          },
+          "responses": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 10,
+            "title": "Responses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "participant_name",
+          "responses"
+        ],
+        "title": "SUSCreateRequest"
+      },
+      "UpdateKSRequest": {
+        "properties": {
+          "sentence_text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Sentence Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sentence_text"
+        ],
+        "title": "UpdateKSRequest"
+      },
+      "UpdateLELSymbolRequest": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LELCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notion"
+          },
+          "is_disambiguated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Disambiguated"
+          },
+          "selected_sense": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Sense"
+          },
+          "review_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Status"
+          }
+        },
+        "type": "object",
+        "title": "UpdateLELSymbolRequest"
+      },
+      "UserCreateRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Username"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Display Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole",
+            "default": "analyst"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "display_name"
+        ],
+        "title": "UserCreateRequest"
+      },
+      "UserRole": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "analyst"
+        ],
+        "title": "UserRole"
+      },
+      "ValidateKSRequest": {
+        "properties": {
+          "sentence": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Sentence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sentence"
+        ],
+        "title": "ValidateKSRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

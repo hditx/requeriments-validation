@@ -1,0 +1,23 @@
+meta {
+  name: 12 - Paso 2 - Curar Símbolo LEL Manual (Guideline 1)
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/lel/symbols
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "lemma_name": "saldo positivo",
+    "category": "Estado",
+    "notion": "Situación donde la cuenta tiene dinero.",
+    "is_disambiguated": true,
+    "behavioral_responses": [
+      "El saldo es mayor o igual a cero."
+    ]
+  }
+}

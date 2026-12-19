@@ -1,0 +1,17 @@
+meta {
+  name: 04 - Listar Requerimientos y KS
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/requirements
+  body: none
+  auth: none
+}
+
+docs {
+  # Listar Requerimientos y sus Kernel Sentences
+  Devuelve todos los requerimientos registrados junto con sus Kernel Sentences extraídas, su estado de validación NLP (`is_valid_nlp`), posibles errores (`nlp_errors`) y estado de aprobación del analista (`is_approved_analyst`).
+}
+

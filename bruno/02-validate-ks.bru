@@ -1,0 +1,31 @@
+meta {
+  name: 02 - Validar Kernel Sentence (NLP)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/kernel-sentences/validate
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "sentence": "El cliente abre una cuenta."
+  }
+}
+
+docs {
+  # Validar Kernel Sentence (Filtro Sintáctico NLP)
+  Evalúa una oración candidata contra las 4 reglas algorítmicas de `nlp_validator.py` (spaCy):
+  1. `multiple_verbs`: Rechaza múltiples verbos conjugados fuera de una cláusula `Si... entonces`.
+  2. `passive_voice`: Rechaza construcciones en voz pasiva (ej. `"La cuenta es abierta."`).
+  3. `missing_explicit_subject`: Rechaza oraciones sin sujeto nominal explícito o impersonales con `Se` (ej. `"Se riega los tomates."`).
+  4. `modal_verb`: Rechaza verbos modales de incertidumbre (`podría`, `debería`, `puede`, `parece`).
+}
+

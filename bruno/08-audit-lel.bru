@@ -1,0 +1,22 @@
+meta {
+  name: 08 - Auditar Directrices del LEL (Guidelines 1-6 + WSD)
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/formal/audit
+  body: none
+  auth: none
+}
+
+docs {
+  # Auditar Directrices del LEL (Guidelines 1 a 6 + Regla NLP 6 WSD)
+  Verifica formalmente que el LEL cumpla las 6 directrices metodológicas y reporta alertas de polisemia WordNet:
+  - **Guideline 1:** Toda Respuesta Comportamental referencia una Kernel Sentence validada.
+  - **Guideline 2:** Todo sustantivo (`NOUN`/`PROPN`), verbo (`VERB`) o estado en una Respuesta Comportamental existe como símbolo lematizado en el LEL.
+  - **Guideline 3 y 4:** Toda condicional sigue el formato `"Si [condición] entonces [acción]"` y su condición referencia un símbolo de categoría `Estado`.
+  - **Guideline 5:** La negación `"no"` se restringe a inversión condicional o prohibición categórica.
+  - **Guideline 6:** La conjunción `"y"` se restringe a sujetos u objetos que comparten exactamente la misma acción.
+  - **Regla NLP 6 (WSD):** Alertas de polisemia pendientes en WordNet (`wsd_warnings`).
+}

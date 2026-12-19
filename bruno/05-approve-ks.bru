@@ -1,0 +1,21 @@
+meta {
+  name: 05 - Paso 1 - Aprobar Kernel Sentence (Analista)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/kernel-sentences/{{ksId}}/approve
+  body: none
+  auth: none
+}
+
+docs {
+  # Aprobar Kernel Sentence (Validación Colaborativa del Analista)
+  Aprueba una Kernel Sentence por su `id` (`{{ksId}}`).
+  
+  **Restricción:** Solo se pueden aprobar Kernel Sentences que hayan superado la validación sintáctica NLP (`is_valid_nlp = true`). De lo contrario devuelve `400 Bad Request`.
+  
+  > Recuerda aprobar todas las KS válidas (por ejemplo `ksId = 1` y `ksId = 2`) antes de ejecutar la construcción del LEL.
+}
+

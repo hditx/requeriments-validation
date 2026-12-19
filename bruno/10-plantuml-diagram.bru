@@ -1,0 +1,17 @@
+meta {
+  name: 10 - Obtener Diagrama PlantUML
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/formal/plantuml
+  body: none
+  auth: none
+}
+
+docs {
+  # Obtener Diagrama PlantUML
+  Devuelve únicamente el código `@startuml ... @enduml` generado con `Jinja2` a partir de los símbolos y respuestas comportamentales del LEL.
+}
+

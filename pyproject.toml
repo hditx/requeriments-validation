@@ -1,0 +1,15 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+
+[tool.pyrefly]
+python-interpreter = ".venv/bin/python"
+python-version = "3.12"
+site-package-path = [".venv/lib/python3.12/site-packages"]
+search-path = ["."]
+

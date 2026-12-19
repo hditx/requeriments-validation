@@ -1,0 +1,22 @@
+meta {
+  name: 09 - Paso 3 - Generar Base de Conocimiento Formal (Reglas 1-4)
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/formal/knowledge-base
+  body: none
+  auth: none
+}
+
+docs {
+  # Paso 2 -> Paso 3: Generar Base de Conocimiento Formal (Reglas 1 a 4)
+  Deriva a partir del LEL validado:
+  - **`formal_model` (Reglas 1–4):** Conceptos `C = S_LEL ∪ O_LEL`, Relaciones dirigidas `R`, Condiciones lógicas `P` y Tuplas restringidas `<c_1, r, c_2> RESTRICTED BY [Estado]`.
+  - **`facts` y `rules`:** Hechos lógicos y reglas de producción derivadas.
+  - **`guidelines_audit`:** Auditoría completa de Guidelines 1–6 + alertas WSD.
+  - **`plantuml`:** Diagrama PlantUML con conceptos, relaciones dirigidas y guardas `[Estado]`.
+
+  **Restricción Metodológica:** Si el LEL está vacío, devuelve `400 Bad Request`.
+}

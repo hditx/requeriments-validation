@@ -1,0 +1,17 @@
+meta {
+  name: 11 - Paso 1 - Reescribir y Revalidar KS
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{baseUrl}}/kernel-sentences/{{ksId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "sentence_text": "El cliente abre una cuenta."
+  }
+}
