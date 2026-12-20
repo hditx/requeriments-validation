@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 from gensim import corpora, models, similarities
 
-from app.models import KernelSentence, LELBehavioralResponse, LELCategory, LELSymbol
+from app.models import KernelSentence, LELBehavioralResponse, LELCategory, LELSymbol, RawRequirement
 from app.services.nlp_validator import get_nlp
 
 STOPWORDS_ES = {
@@ -413,10 +413,11 @@ def build_lel_from_validated_ks(
     kernel_sentences: Optional[List[KernelSentence]] = None,
     requirement_id: Optional[int] = None,
     require_analyst_approval: bool = True,
+    project_id: Optional[int] = None,
 ) -> List[LELSymbol]:
     """
     Paso 2 del Pipeline Estricto: Construye y persiste símbolos del LEL y sus Respuestas Comportamentales
-    EXCLUSIVAMENTE a partir de Kernel Sentences validadas.
+    EXCLUSIVAMENTE a partir de Kernel Sentences validadas, aislados por project_id cuando corresponde.
     """
     if kernel_sentences is None:
         query = db.query(KernelSentence).filter(KernelSentence.is_valid_nlp.is_(True))
@@ -424,6 +425,10 @@ def build_lel_from_validated_ks(
             query = query.filter(KernelSentence.is_approved_analyst.is_(True))
         if requirement_id is not None:
             query = query.filter(KernelSentence.requirement_id == requirement_id)
+        if project_id is not None:
+            query = query.join(RawRequirement, KernelSentence.requirement_id == RawRequirement.id).filter(
+                RawRequirement.project_id == project_id
+            )
         kernel_sentences = query.all()
     else:
         for ks in kernel_sentences:
@@ -445,15 +450,26 @@ def build_lel_from_validated_ks(
             "No existen Kernel Sentences validadas para construir el Léxico Extendido del Lenguaje (LEL)."
         )
 
-    touched_symbols: Dict[str, LELSymbol] = {}
+    touched_symbols: Dict[Tuple[Optional[int], str], LELSymbol] = {}
 
     for ks in kernel_sentences:
+        ks_project_id = project_id
+        if ks_project_id is None and ks.requirement is not None:
+            ks_project_id = ks.requirement.project_id
+
         candidates = extract_lel_candidates_from_sentence(ks.sentence_text)
         for cand in candidates:
             lemma = cand["lemma_name"]
-            symbol = db.query(LELSymbol).filter(LELSymbol.lemma_name == lemma).first()
+            sym_query = db.query(LELSymbol).filter(LELSymbol.lemma_name == lemma)
+            if ks_project_id is not None:
+                sym_query = sym_query.filter(LELSymbol.project_id == ks_project_id)
+            else:
+                sym_query = sym_query.filter(LELSymbol.project_id.is_(None))
+            symbol = sym_query.first()
+
             if symbol is None:
                 symbol = LELSymbol(
+                    project_id=ks_project_id,
                     lemma_name=lemma,
                     category=cand["category"],
                     notion=cand["notion"],
@@ -477,7 +493,7 @@ def build_lel_from_validated_ks(
                 db.add(link)
                 db.flush()
 
-            touched_symbols[lemma] = symbol
+            touched_symbols[(ks_project_id, lemma)] = symbol
 
     db.commit()
     for sym in touched_symbols.values():
@@ -522,12 +538,39 @@ def compute_lsa_similarity(
     return matrix
 
 
+def compute_bow_cosine_similarity(documents: List[str]) -> List[List[float]]:
+    """
+    Calcula similitud coseno directa sobre vectores Bag-of-Words (sin compresión SVD),
+    evitando falsos positivos de LSA en glosarios muy pequeños (< 5 símbolos).
+    """
+    if not documents:
+        return []
+    if len(documents) == 1:
+        return [[1.0]]
+
+    tokenized = [
+        [
+            w.lower()
+            for w in re.findall(r"[a-záéíóúñü]+", doc, flags=re.IGNORECASE)
+            if w.lower() not in STOPWORDS_ES
+        ]
+        or ["documento"]
+        for doc in documents
+    ]
+    dictionary = corpora.Dictionary(tokenized)
+    corpus = [dictionary.doc2bow(tokens) for tokens in tokenized]
+    index = similarities.MatrixSimilarity(corpus, num_features=len(dictionary))
+    return [[abs(float(val)) for val in index[doc_bow]] for doc_bow in corpus]
+
+
 def find_similar_symbols_lsa(
     symbols: List[LELSymbol],
     threshold: float = 0.75,
 ) -> List[Dict[str, Any]]:
     """
     Detecta pares de símbolos del LEL potencialmente redundantes o sinónimos mediante LSA (gensim).
+    Para glosarios pequeños (< 5 símbolos) utiliza similitud coseno BoW directa para evitar
+    inflación espuria al comprimir a 1-2 tópicos SVD; con >= 5 símbolos aplica LsiModel (LSA).
     """
     if len(symbols) < 2:
         return []
@@ -541,7 +584,10 @@ def find_similar_symbols_lsa(
         )
         docs.append(f"{sym.lemma_name} {sym.notion or ''} {responses_text}".strip())
 
-    sim_matrix = compute_lsa_similarity(docs, num_topics=max(1, min(2, len(docs) - 1)))
+    if len(symbols) < 5:
+        sim_matrix = compute_bow_cosine_similarity(docs)
+    else:
+        sim_matrix = compute_lsa_similarity(docs, num_topics=max(2, min(5, len(docs) - 1)))
     similar_pairs: List[Dict[str, Any]] = []
 
     for i in range(len(symbols)):

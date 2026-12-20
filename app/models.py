@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import enum
 import os
 from sqlalchemy import (
-    Column, Integer, Float, String, Text, Boolean, DateTime, ForeignKey, Enum, create_engine, inspect, text
+    Column, Integer, Float, String, Text, Boolean, DateTime, ForeignKey, Enum, UniqueConstraint, create_engine, inspect, text
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
@@ -34,6 +34,8 @@ class DomainProject(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     requirements = relationship("RawRequirement", back_populates="project")
+    lel_symbols = relationship("LELSymbol", back_populates="project")
+    formal_snapshots = relationship("FormalKnowledgeSnapshot", back_populates="project")
     sus_evaluations = relationship("SUSEvaluation", back_populates="project")
 
 
@@ -88,15 +90,20 @@ class KernelSentence(Base):
 class LELSymbol(Base):
     """Paso 2: Símbolos del Léxico Extendido del Lenguaje derivados de KS aprobadas o curados."""
     __tablename__ = "lel_symbols"
+    __table_args__ = (
+        UniqueConstraint("project_id", "lemma_name", name="uq_lel_project_lemma"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
-    lemma_name = Column(String(150), unique=True, nullable=False, index=True)
+    project_id = Column(Integer, ForeignKey("domain_projects.id"), nullable=True, index=True)
+    lemma_name = Column(String(150), nullable=False, index=True)
     category = Column(Enum(LELCategory), nullable=False)
     notion = Column(Text, nullable=True)  # Denotación estática (qué es)
     is_disambiguated = Column(Boolean, default=False)  # Regla NLP 6 (WSD)
     selected_sense = Column(String(255), nullable=True)
     review_status = Column(String(30), default="draft")
 
+    project = relationship("DomainProject", back_populates="lel_symbols")
     behavioral_responses = relationship("LELBehavioralResponse", back_populates="symbol", cascade="all, delete-orphan")
 
 
@@ -132,12 +139,15 @@ class FormalKnowledgeSnapshot(Base):
     __tablename__ = "formal_knowledge_snapshots"
 
     id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("domain_projects.id"), nullable=True, index=True)
     facts_json = Column(Text, nullable=False)
     formal_model_json = Column(Text, nullable=True)  # Conjuntos C, R, P y tuplas restringidas (Reglas 1-4)
     guidelines_valid = Column(Boolean, default=True)
     guidelines_audit_json = Column(Text, nullable=False)
     plantuml_code = Column(Text, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    project = relationship("DomainProject", back_populates="formal_snapshots")
 
 
 class ReviewComment(Base):
@@ -206,11 +216,13 @@ def _ensure_schema_columns():
             ("approved_by_id", "INTEGER"),
         ],
         "lel_symbols": [
+            ("project_id", "INTEGER"),
             ("is_disambiguated", "BOOLEAN DEFAULT FALSE"),
             ("selected_sense", "VARCHAR(255)"),
             ("review_status", "VARCHAR(30) DEFAULT 'draft'"),
         ],
         "formal_knowledge_snapshots": [
+            ("project_id", "INTEGER"),
             ("formal_model_json", "TEXT"),
         ],
     }
@@ -224,6 +236,13 @@ def _ensure_schema_columns():
             for col_name, col_ddl in cols:
                 if col_name not in existing_cols:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+
+        # Migrar unicidad de lel_symbols en PostgreSQL si existía restricción legacy solo sobre lemma_name
+        if engine.dialect.name == "postgresql" and "lel_symbols" in existing_tables:
+            conn.execute(text("ALTER TABLE lel_symbols DROP CONSTRAINT IF EXISTS lel_symbols_lemma_name_key"))
+            conn.execute(text("DROP INDEX IF EXISTS ix_lel_symbols_lemma_name"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_lel_symbols_lemma_name ON lel_symbols (lemma_name)"))
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_lel_project_lemma ON lel_symbols (project_id, lemma_name)"))
 
 
 def init_db():

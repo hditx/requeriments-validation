@@ -341,39 +341,19 @@
       }
     },
     "/requirements": {
-      "get": {
-        "summary": "List Requirements",
-        "operationId": "list_requirements_requirements_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "type": "object"
-                  },
-                  "type": "array",
-                  "title": "Response List Requirements Requirements Get"
-                }
-              }
-            }
-          }
-        }
-      },
       "post": {
         "summary": "Create Requirement And Extract Ks",
         "description": "Paso 0 -> Paso 1: Registra el requerimiento en lenguaje natural, extrae Kernel Sentences\ncandidatas (vía Ollama o extractor de respaldo) y las valida sintácticamente con spaCy.",
         "operationId": "create_requirement_and_extract_ks_requirements_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RequirementCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -383,6 +363,54 @@
                 "schema": {
                   "type": "object",
                   "title": "Response Create Requirement And Extract Ks Requirements Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Requirements",
+        "operationId": "list_requirements_requirements_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Response List Requirements Requirements Get"
                 }
               }
             }
@@ -629,7 +657,7 @@
     "/lel/build": {
       "post": {
         "summary": "Api Build Lel",
-        "description": "Paso 1 -> Paso 2: Construye los símbolos del LEL exclusivamente a partir de\nKernel Sentences validadas y aprobadas.",
+        "description": "Paso 1 -> Paso 2: Construye los símbolos del LEL exclusivamente a partir de\nKernel Sentences validadas y aprobadas, aislados por proyecto cuando se indica project_id.",
         "operationId": "api_build_lel_lel_build_post",
         "requestBody": {
           "content": {
@@ -672,12 +700,34 @@
         "operationId": "list_lel_symbols_lel_get",
         "parameters": [
           {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
             "name": "lsa_threshold",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "number",
-              "default": 0.75,
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "title": "Lsa Threshold"
             }
           }
@@ -887,11 +937,137 @@
         }
       }
     },
+    "/lel/symbols/{symbol_id}/reviews": {
+      "post": {
+        "summary": "Add Lel Symbol Review",
+        "description": "Sección 4.1 (Peer Review en LEL): Registra comentario, solicitud de cambios o aprobación de par.",
+        "operationId": "add_lel_symbol_review_lel_symbols__symbol_id__reviews_post",
+        "parameters": [
+          {
+            "name": "symbol_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Symbol Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Add Lel Symbol Review Lel Symbols  Symbol Id  Reviews Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Lel Symbol Reviews",
+        "operationId": "list_lel_symbol_reviews_lel_symbols__symbol_id__reviews_get",
+        "parameters": [
+          {
+            "name": "symbol_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Symbol Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Response List Lel Symbol Reviews Lel Symbols  Symbol Id  Reviews Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/formal/knowledge-base": {
       "get": {
         "summary": "Api Get Formal Knowledge Base",
-        "description": "Paso 2 -> Paso 3: Genera la Base de Conocimiento Formal (Reglas 1-4: C, R, P y tuplas restringidas),\nauditoría de directrices del LEL (Guidelines 1-6 + WSD) y diagrama PlantUML.",
+        "description": "Paso 2 -> Paso 3: Genera la Base de Conocimiento Formal (Reglas 1-4: C, R, P y tuplas restringidas),\nauditoría de directrices del LEL (Guidelines 1-6 + WSD) y diagrama PlantUML.\nBajo strict_mode bloquea con HTTP 409 si hay violaciones de Guidelines o polisemia WSD pendiente.",
         "operationId": "api_get_formal_knowledge_base_formal_knowledge_base_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "enforce_strict",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Enforce Strict"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -903,6 +1079,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -911,17 +1097,61 @@
       "get": {
         "summary": "Api Get Plantuml",
         "operationId": "api_get_plantuml_formal_plantuml_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "enforce_strict",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Enforce Strict"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "object",
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "type": "object",
                   "title": "Response Api Get Plantuml Formal Plantuml Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -933,6 +1163,24 @@
       "get": {
         "summary": "Api Audit Lel",
         "operationId": "api_audit_lel_formal_audit_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -941,6 +1189,16 @@
                 "schema": {
                   "type": "object",
                   "title": "Response Api Audit Lel Formal Audit Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1011,6 +1269,24 @@
       "get": {
         "summary": "Api Get Sus Summary",
         "operationId": "api_get_sus_summary_sus_summary_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1019,6 +1295,16 @@
                 "schema": {
                   "type": "object",
                   "title": "Response Api Get Sus Summary Sus Summary Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1070,6 +1356,17 @@
             ],
             "title": "Requirement Id"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
           "require_analyst_approval": {
             "type": "boolean",
             "title": "Require Analyst Approval",
@@ -1081,6 +1378,17 @@
       },
       "CreateLELSymbolRequest": {
         "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
           "lemma_name": {
             "type": "string",
             "maxLength": 150,

@@ -1,8 +1,10 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
-import { pipelineApi } from "../api/pipelineApi";
+import { ApiHttpError, pipelineApi } from "../api/pipelineApi";
 import type {
+  DomainProjectItem,
   FormalKnowledgeBase,
+  FormalStrictBlockedDetail,
   LELCategory,
   LELSymbolItem,
   LSASimilarPair,
@@ -23,6 +25,10 @@ export const DOMAIN_PRESETS = {
   agro: {
     source: "Manual de Invernadero Agrícola",
     text: "El agricultor riega los tomates. El agricultor evalúa la temperatura. Se riega los tomates.",
+  },
+  agroNormalized: {
+    source: "Manual Agrícola Normalizado",
+    text: "El agricultor evalúa la temperatura. Si la temperatura es alta entonces el agricultor riega los tomates. El riego protege los tomates.",
   },
 };
 
@@ -58,6 +64,15 @@ export const usePipelineStore = defineStore("pipeline", () => {
   const loading = ref<boolean>(false);
   const errorMessage = ref<string | null>(null);
 
+  // Gestión de Proyectos de Dominio (aislamiento multi-proyecto)
+  const projects = ref<DomainProjectItem[]>([]);
+  const activeProjectId = ref<number | null>(null);
+  const activeProject = computed<DomainProjectItem | null>(() => {
+    if (activeProjectId.value === null) return null;
+    return projects.value.find((p) => p.id === activeProjectId.value) ?? null;
+  });
+  const isStrictProject = computed<boolean>(() => Boolean(activeProject.value?.strict_mode));
+
   // Etapa 0: Formulario de Dominio
   const sourceInput = ref<string>(DOMAIN_PRESETS.bank.source);
   const originalTextInput = ref<string>(DOMAIN_PRESETS.bank.text);
@@ -72,12 +87,16 @@ export const usePipelineStore = defineStore("pipeline", () => {
   const currentRequirement = ref<RequirementItem | null>(null);
   const ksReviews = ref<Record<number, ReviewCommentItem[]>>({});
 
-  // Etapa 2: Símbolos LEL y similitud LSA
+  // Etapa 2: Símbolos LEL, Peer Reviews LEL y similitud LSA
   const lelSymbols = ref<LELSymbolItem[]>([]);
+  const lelReviews = ref<Record<number, ReviewCommentItem[]>>({});
   const lsaSimilarPairs = ref<LSASimilarPair[]>([]);
+  const lsaLowSampleWarning = ref<boolean>(false);
+  const lsaMode = ref<"lsi" | "bow_small_glossary" | null>(null);
 
-  // Etapa 3: Base de Conocimiento Formal y PlantUML
+  // Etapa 3: Base de Conocimiento Formal, Bloqueo 409 y PlantUML
   const formalKB = ref<FormalKnowledgeBase | null>(null);
+  const formalBlockedDetail = ref<FormalStrictBlockedDetail | null>(null);
 
   // Evaluación SUS (Sección 4.2)
   const susQuestions = ref<SUSQuestion[]>([]);
@@ -109,10 +128,62 @@ export const usePipelineStore = defineStore("pipeline", () => {
     return groups;
   });
 
-  function loadPreset(presetKey: "bank" | "agro") {
+  function loadPreset(presetKey: "bank" | "agro" | "agroNormalized") {
     sourceInput.value = DOMAIN_PRESETS[presetKey].source;
     originalTextInput.value = DOMAIN_PRESETS[presetKey].text;
     errorMessage.value = null;
+  }
+
+  async function fetchProjects() {
+    try {
+      const list = await pipelineApi.listProjects(activeRole.value);
+      if (Array.isArray(list)) {
+        projects.value = list;
+      }
+    } catch {
+      // Silencioso en arranque si aún no hay proyectos o API offline
+    }
+  }
+
+  function selectProject(projectId: number | null) {
+    activeProjectId.value = projectId;
+    currentRequirement.value = null;
+    ksReviews.value = {};
+    lelSymbols.value = [];
+    lelReviews.value = {};
+    lsaSimilarPairs.value = [];
+    lsaLowSampleWarning.value = false;
+    lsaMode.value = null;
+    formalKB.value = null;
+    formalBlockedDetail.value = null;
+    errorMessage.value = null;
+    if (isStrictProject.value) {
+      autoApproveValid.value = false;
+    }
+    activeStep.value = 0;
+  }
+
+  async function createProject(payload: {
+    name: string;
+    scope_description?: string;
+    out_of_scope?: string;
+    lsa_threshold?: number;
+    strict_mode?: boolean;
+  }): Promise<DomainProjectItem | null> {
+    loading.value = true;
+    errorMessage.value = null;
+    try {
+      const created = await pipelineApi.createProject(payload, activeRole.value);
+      projects.value = [...projects.value, created];
+      selectProject(created.id);
+      return created;
+    } catch (err) {
+      errorMessage.value =
+        err instanceof Error ? err.message : "Error al crear proyecto de dominio.";
+      return null;
+    } finally {
+      loading.value = false;
+    }
   }
 
   async function checkBackendStatus() {
@@ -131,7 +202,8 @@ export const usePipelineStore = defineStore("pipeline", () => {
     errorMessage.value = null;
     try {
       quickValidationResult.value = await pipelineApi.validateSentence(
-        quickTestSentence.value
+        quickTestSentence.value,
+        activeRole.value
       );
     } catch (err) {
       errorMessage.value =
@@ -144,13 +216,18 @@ export const usePipelineStore = defineStore("pipeline", () => {
     loading.value = true;
     errorMessage.value = null;
     try {
-      const created = await pipelineApi.createRequirement({
-        source: sourceInput.value,
-        original_text: originalTextInput.value,
-        model: selectedModel.value,
-        auto_approve_valid: autoApproveValid.value,
-      });
+      const created = await pipelineApi.createRequirement(
+        {
+          ...(activeProjectId.value !== null ? { project_id: activeProjectId.value } : {}),
+          source: sourceInput.value,
+          original_text: originalTextInput.value,
+          model: selectedModel.value,
+          auto_approve_valid: isStrictProject.value ? false : autoApproveValid.value,
+        },
+        activeRole.value
+      );
       currentRequirement.value = created;
+      formalBlockedDetail.value = null;
       showSUSPanel.value = false;
       activeStep.value = 1;
     } catch (err) {
@@ -168,7 +245,11 @@ export const usePipelineStore = defineStore("pipeline", () => {
     loading.value = true;
     errorMessage.value = null;
     try {
-      const updated = await pipelineApi.updateKernelSentence(ksId, sentenceText);
+      const updated = await pipelineApi.updateKernelSentence(
+        ksId,
+        sentenceText,
+        activeRole.value
+      );
       const idx = currentRequirement.value.kernel_sentences.findIndex(
         (k) => k.id === ksId
       );
@@ -188,7 +269,7 @@ export const usePipelineStore = defineStore("pipeline", () => {
     loading.value = true;
     errorMessage.value = null;
     try {
-      const updated = await pipelineApi.approveKernelSentence(ksId);
+      const updated = await pipelineApi.approveKernelSentence(ksId, activeRole.value);
       const target = currentRequirement.value.kernel_sentences.find(
         (k) => k.id === ksId
       );
@@ -217,14 +298,18 @@ export const usePipelineStore = defineStore("pipeline", () => {
     loading.value = true;
     errorMessage.value = null;
     try {
-      const res = await pipelineApi.addKernelSentenceReview(ksId, {
-        author_name:
-          activeRole.value === "admin"
-            ? "Administrador del Proyecto"
-            : activeAuthorName.value,
-        decision,
-        comment_text: commentText,
-      });
+      const res = await pipelineApi.addKernelSentenceReview(
+        ksId,
+        {
+          author_name:
+            activeRole.value === "admin"
+              ? "Administrador del Proyecto"
+              : activeAuthorName.value,
+          decision,
+          comment_text: commentText,
+        },
+        activeRole.value
+      );
       const idx = currentRequirement.value.kernel_sentences.findIndex(
         (k) => k.id === ksId
       );
@@ -249,13 +334,20 @@ export const usePipelineStore = defineStore("pipeline", () => {
     loading.value = true;
     errorMessage.value = null;
     try {
-      await pipelineApi.buildLEL({
-        requirement_id: currentRequirement.value?.id ?? null,
-        require_analyst_approval: true,
-      });
-      const lelData = await pipelineApi.getLEL();
+      await pipelineApi.buildLEL(
+        {
+          requirement_id: currentRequirement.value?.id ?? null,
+          ...(activeProjectId.value !== null ? { project_id: activeProjectId.value } : {}),
+          require_analyst_approval: true,
+        },
+        activeRole.value
+      );
+      const lelData = await pipelineApi.getLEL(activeProjectId.value, activeRole.value);
       lelSymbols.value = lelData.symbols;
       lsaSimilarPairs.value = lelData.lsa_similar_pairs;
+      lsaLowSampleWarning.value = Boolean(lelData.lsa_low_sample_warning);
+      lsaMode.value = lelData.lsa_mode ?? null;
+      formalBlockedDetail.value = null;
       showSUSPanel.value = false;
       activeStep.value = 2;
     } catch (err) {
@@ -278,7 +370,11 @@ export const usePipelineStore = defineStore("pipeline", () => {
     loading.value = true;
     errorMessage.value = null;
     try {
-      const updated = await pipelineApi.updateLELSymbol(symbolId, payload);
+      const updated = await pipelineApi.updateLELSymbol(
+        symbolId,
+        payload,
+        activeRole.value
+      );
       const idx = lelSymbols.value.findIndex((s) => s.id === symbolId);
       if (idx !== -1) {
         lelSymbols.value[idx] = updated;
@@ -300,16 +396,56 @@ export const usePipelineStore = defineStore("pipeline", () => {
     loading.value = true;
     errorMessage.value = null;
     try {
-      await pipelineApi.createLELSymbol({
-        ...payload,
-        is_disambiguated: true,
-      });
-      const lelData = await pipelineApi.getLEL();
+      await pipelineApi.createLELSymbol(
+        {
+          ...payload,
+          ...(activeProjectId.value !== null ? { project_id: activeProjectId.value } : {}),
+          is_disambiguated: true,
+        },
+        activeRole.value
+      );
+      const lelData = await pipelineApi.getLEL(activeProjectId.value, activeRole.value);
       lelSymbols.value = lelData.symbols;
       lsaSimilarPairs.value = lelData.lsa_similar_pairs;
+      lsaLowSampleWarning.value = Boolean(lelData.lsa_low_sample_warning);
+      lsaMode.value = lelData.lsa_mode ?? null;
     } catch (err) {
       errorMessage.value =
         err instanceof Error ? err.message : "Error al crear símbolo LEL.";
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function submitLELReview(
+    symbolId: number,
+    decision: "comment" | "request_changes" | "approve",
+    commentText: string
+  ) {
+    if (!commentText.trim()) return;
+    loading.value = true;
+    errorMessage.value = null;
+    try {
+      const res = await pipelineApi.addLELSymbolReview(
+        symbolId,
+        {
+          author_name:
+            activeRole.value === "admin"
+              ? "Administrador del Proyecto"
+              : activeAuthorName.value,
+          decision,
+          comment_text: commentText,
+        },
+        activeRole.value
+      );
+      const idx = lelSymbols.value.findIndex((s) => s.id === symbolId);
+      if (idx !== -1) {
+        lelSymbols.value[idx] = res.symbol;
+      }
+      lelReviews.value[symbolId] = [...(lelReviews.value[symbolId] || []), res.review];
+    } catch (err) {
+      errorMessage.value =
+        err instanceof Error ? err.message : "Error al registrar revisión LEL.";
     } finally {
       loading.value = false;
     }
@@ -323,15 +459,34 @@ export const usePipelineStore = defineStore("pipeline", () => {
     }
     loading.value = true;
     errorMessage.value = null;
+    formalBlockedDetail.value = null;
     try {
-      formalKB.value = await pipelineApi.getFormalKnowledgeBase();
+      formalKB.value = await pipelineApi.getFormalKnowledgeBase(
+        activeProjectId.value,
+        undefined,
+        activeRole.value
+      );
       showSUSPanel.value = false;
       activeStep.value = 3;
     } catch (err) {
-      errorMessage.value =
-        err instanceof Error
-          ? err.message
-          : "Error al generar la Base de Conocimiento Formal.";
+      if (
+        err instanceof ApiHttpError &&
+        err.status === 409 &&
+        typeof err.detail === "object" &&
+        err.detail !== null &&
+        "guidelines_audit" in err.detail
+      ) {
+        formalBlockedDetail.value = err.detail as FormalStrictBlockedDetail;
+        formalKB.value = null;
+        showSUSPanel.value = false;
+        activeStep.value = 3;
+        errorMessage.value = err.message;
+      } else {
+        errorMessage.value =
+          err instanceof Error
+            ? err.message
+            : "Error al generar la Base de Conocimiento Formal.";
+      }
     } finally {
       loading.value = false;
     }
@@ -341,8 +496,8 @@ export const usePipelineStore = defineStore("pipeline", () => {
     errorMessage.value = null;
     try {
       const [qRes, sumRes] = await Promise.all([
-        pipelineApi.getSUSQuestions(),
-        pipelineApi.getSUSSummary(),
+        pipelineApi.getSUSQuestions(activeRole.value),
+        pipelineApi.getSUSSummary(activeProjectId.value, activeRole.value),
       ]);
       susQuestions.value = qRes.questions;
       susSummary.value = sumRes;
@@ -356,15 +511,22 @@ export const usePipelineStore = defineStore("pipeline", () => {
     loading.value = true;
     errorMessage.value = null;
     try {
-      await pipelineApi.submitSUS({
-        participant_name: participantName,
-        participant_role:
-          activeRole.value === "admin"
-            ? "Administrador del Proyecto"
-            : "Analista / Experto del Dominio",
-        responses,
-      });
-      susSummary.value = await pipelineApi.getSUSSummary();
+      await pipelineApi.submitSUS(
+        {
+          ...(activeProjectId.value !== null ? { project_id: activeProjectId.value } : {}),
+          participant_name: participantName,
+          participant_role:
+            activeRole.value === "admin"
+              ? "Administrador del Proyecto"
+              : "Analista / Experto del Dominio",
+          responses,
+        },
+        activeRole.value
+      );
+      susSummary.value = await pipelineApi.getSUSSummary(
+        activeProjectId.value,
+        activeRole.value
+      );
     } catch (err) {
       errorMessage.value =
         err instanceof Error ? err.message : "Error al registrar evaluación SUS.";
@@ -382,6 +544,10 @@ export const usePipelineStore = defineStore("pipeline", () => {
     activeAuthorName,
     loading,
     errorMessage,
+    projects,
+    activeProjectId,
+    activeProject,
+    isStrictProject,
     sourceInput,
     originalTextInput,
     selectedModel,
@@ -391,8 +557,12 @@ export const usePipelineStore = defineStore("pipeline", () => {
     currentRequirement,
     ksReviews,
     lelSymbols,
+    lelReviews,
     lsaSimilarPairs,
+    lsaLowSampleWarning,
+    lsaMode,
     formalKB,
+    formalBlockedDetail,
     susQuestions,
     susSummary,
     approvedKSCount,
@@ -400,6 +570,9 @@ export const usePipelineStore = defineStore("pipeline", () => {
     canGenerateFormalKB,
     symbolsByCategory,
     loadPreset,
+    fetchProjects,
+    selectProject,
+    createProject,
     checkBackendStatus,
     runQuickValidation,
     submitRequirementAndExtractKS,
@@ -409,6 +582,7 @@ export const usePipelineStore = defineStore("pipeline", () => {
     buildAndFetchLEL,
     updateSymbol,
     createManualSymbol,
+    submitLELReview,
     generateFormalKB,
     loadSUSData,
     submitSUSEvaluation,

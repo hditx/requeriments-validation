@@ -17,6 +17,11 @@ const editCategory = ref<LELCategory>("Sujeto");
 const editSense = ref<string>("");
 const highlightedSymbol = ref<string | null>(null);
 
+// Peer Review de símbolos LEL (Sección 4.1)
+const reviewingSymbolId = ref<number | null>(null);
+const lelReviewComment = ref<string>("");
+const lelReviewDecision = ref<"comment" | "request_changes" | "approve">("comment");
+
 // Alta manual de símbolo LEL con preguntas guía (Tabla 2.2)
 const showCreateForm = ref<boolean>(false);
 const newLemma = ref<string>("");
@@ -53,6 +58,18 @@ async function submitNewSymbol() {
   newNotion.value = "";
   newResponse.value = "";
   showCreateForm.value = false;
+}
+
+function toggleLELReview(symbolId: number) {
+  reviewingSymbolId.value = reviewingSymbolId.value === symbolId ? null : symbolId;
+  lelReviewComment.value = "";
+  lelReviewDecision.value = "comment";
+}
+
+async function sendLELReview(symbolId: number) {
+  if (!lelReviewComment.value.trim()) return;
+  await store.submitLELReview(symbolId, lelReviewDecision.value, lelReviewComment.value);
+  lelReviewComment.value = "";
 }
 
 function findLinkedSymbols(responseText: string): string[] {
@@ -190,16 +207,33 @@ function findLinkedSymbols(responseText: string): string[] {
               "
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="font-mono font-bold text-slate-100">
-                  {{ sym.lemma_name }}
-                </span>
-                <button
-                  type="button"
-                  @click="startEditSymbol(sym)"
-                  class="text-[11px] text-indigo-400 hover:text-indigo-300"
-                >
-                  Editar / WSD
-                </button>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-mono font-bold text-slate-100">
+                    {{ sym.lemma_name }}
+                  </span>
+                  <span
+                    v-if="sym.review_status"
+                    class="px-1.5 py-0.2 rounded bg-slate-800 text-[10px] font-mono text-slate-300"
+                  >
+                    {{ sym.review_status }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    @click="toggleLELReview(sym.id)"
+                    class="text-[11px] text-cyan-400 hover:text-cyan-300"
+                  >
+                    Review ({{ (store.lelReviews[sym.id] || []).length }})
+                  </button>
+                  <button
+                    type="button"
+                    @click="startEditSymbol(sym)"
+                    class="text-[11px] text-indigo-400 hover:text-indigo-300"
+                  >
+                    Editar / WSD
+                  </button>
+                </div>
               </div>
 
               <!-- Alerta de polisemia WSD (Regla NLP 6) -->
@@ -284,6 +318,51 @@ function findLinkedSymbols(responseText: string): string[] {
                   </li>
                 </ul>
               </div>
+              <!-- Panel desplegable de Peer Review para el símbolo LEL -->
+              <div
+                v-if="reviewingSymbolId === sym.id"
+                class="p-2 rounded border border-cyan-800/60 bg-slate-900 space-y-2 text-[11px]"
+              >
+                <div class="font-semibold text-cyan-300">Peer Review LEL (Sec. 4.1)</div>
+                <div v-if="(store.lelReviews[sym.id] || []).length" class="space-y-1">
+                  <div
+                    v-for="rev in store.lelReviews[sym.id]"
+                    :key="rev.id"
+                    class="p-1.5 rounded bg-slate-950 border border-slate-800 flex items-center justify-between gap-1"
+                  >
+                    <span>
+                      <strong class="text-indigo-300">{{ rev.author_name }}</strong>:
+                      {{ rev.comment_text }}
+                    </span>
+                    <span class="px-1 py-0.2 rounded bg-slate-800 font-mono text-[10px] text-slate-300">
+                      {{ rev.decision }}
+                    </span>
+                  </div>
+                </div>
+                <select
+                  v-model="lelReviewDecision"
+                  class="w-full px-2 py-1 rounded border border-slate-700 bg-slate-950 text-[11px] text-slate-200"
+                >
+                  <option value="comment">Comentario</option>
+                  <option value="request_changes">Solicitar cambios</option>
+                  <option value="approve">Aprobar símbolo</option>
+                </select>
+                <input
+                  v-model="lelReviewComment"
+                  type="text"
+                  placeholder="Observación sobre el símbolo LEL..."
+                  class="w-full px-2 py-1 rounded border border-slate-700 bg-slate-950 text-[11px] text-slate-100"
+                />
+                <div class="flex justify-end">
+                  <button
+                    type="button"
+                    @click="sendLELReview(sym.id)"
+                    class="px-2.5 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-[11px] font-semibold text-white"
+                  >
+                    Registrar Review
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div
@@ -302,8 +381,11 @@ function findLinkedSymbols(responseText: string): string[] {
           <div class="font-semibold text-slate-200">
             Análisis Semántico LSA (gensim) & WordNet (NLTK)
           </div>
+          <p v-if="store.lsaLowSampleWarning" class="text-[11px] text-cyan-300/90">
+            ℹ Glosario pequeño (&lt;5 símbolos): usando similitud coseno BoW directa para evitar falsos positivos de SVD.
+          </p>
           <p v-if="store.lsaSimilarPairs.length === 0" class="text-slate-400">
-            ✓ No se detectaron símbolos redundantes o superpuestos por encima del umbral 0.75.
+            ✓ No se detectaron símbolos redundantes o superpuestos por encima del umbral configurado.
           </p>
           <ul v-else class="space-y-1 text-amber-300">
             <li v-for="(pair, idx) in store.lsaSimilarPairs" :key="idx">

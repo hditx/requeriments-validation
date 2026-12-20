@@ -18,5 +18,6 @@ docs {
   - **`guidelines_audit`:** Auditoría completa de Guidelines 1–6 + alertas WSD.
   - **`plantuml`:** Diagrama PlantUML con conceptos, relaciones dirigidas y guardas `[Estado]`.
 
-  **Restricción Metodológica:** Si el LEL está vacío, devuelve `400 Bad Request`.
+  **Restricción Metodológica:** Si el LEL está vacío, devuelve `400 Bad Request`. Si el proyecto tiene `strict_mode=true` (o `enforce_strict=true`) y existen violaciones de Guidelines o alertas de polisemia WSD pendientes, bloquea con `409 Conflict` detallando qué corregir en el Paso 2.
+  Acepta parámetros opcionales `?project_id={{projectId}}&enforce_strict=true`.
 }

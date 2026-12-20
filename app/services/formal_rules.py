@@ -1,6 +1,6 @@
 import json
 import re
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from jinja2 import Template
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,30 @@ from app.services.nlp_validator import (
 
 # Auxiliares/copulativos que expresan estados o posesión dentro de cláusulas de Estado y no requieren verbo LEL propio
 STATE_SUPPORT_VERBS = {"ser", "estar", "tener", "haber", "poseer"}
+
+
+class StrictModeBlockedError(ValueError):
+    """Error lanzado cuando strict_mode bloquea el Paso 3 por violaciones de Guidelines o polisemia WSD."""
+
+    def __init__(self, message: str, guidelines_audit: Dict[str, Any]):
+        super().__init__(message)
+        self.guidelines_audit = guidelines_audit
+
+
+def _query_lel_symbols(db: Session, project_id: Optional[int] = None) -> List[LELSymbol]:
+    query = db.query(LELSymbol)
+    if project_id is not None:
+        query = query.filter(LELSymbol.project_id == project_id)
+    return query.all()
+
+
+def _query_lel_responses(db: Session, project_id: Optional[int] = None) -> List[LELBehavioralResponse]:
+    query = db.query(LELBehavioralResponse)
+    if project_id is not None:
+        query = query.join(LELSymbol, LELBehavioralResponse.symbol_id == LELSymbol.id).filter(
+            LELSymbol.project_id == project_id
+        )
+    return query.all()
 
 PLANTUML_TEMPLATE = Template(
     """@startuml
@@ -97,7 +121,7 @@ def _check_guideline_6_coordination(sentence: str) -> bool:
     return True
 
 
-def verify_lel_guidelines(db: Session) -> Dict[str, Any]:
+def verify_lel_guidelines(db: Session, project_id: Optional[int] = None) -> Dict[str, Any]:
     """
     Audita formalmente el LEL almacenado según las 6 Directrices Normativas (Guidelines 1–6)
     y la Regla NLP 6 (WSD / Desambiguación Lexical):
@@ -110,8 +134,8 @@ def verify_lel_guidelines(db: Session) -> Dict[str, Any]:
     - Guideline 6: Conjunción 'y' restringida únicamente a sujetos/objetos compartiendo una misma acción.
     - Regla NLP 6 (WSD): Alertas de polisemia para símbolos con múltiples acepciones en WordNet no confirmadas.
     """
-    symbols = db.query(LELSymbol).all()
-    responses = db.query(LELBehavioralResponse).all()
+    symbols = _query_lel_symbols(db, project_id=project_id)
+    responses = _query_lel_responses(db, project_id=project_id)
 
     symbol_by_lemma: Dict[str, LELSymbol] = {
         s.lemma_name.strip().lower(): s for s in symbols
@@ -425,7 +449,8 @@ def _extract_formal_model(db: Session, symbols: List[LELSymbol]) -> Dict[str, An
     for v_sym in verb_symbols:
         v_lemma = v_sym.lemma_name.strip().lower()
         # Buscar menciones de estados e ∈ E_LEL dentro de respuestas condicionales del símbolo verbo v
-        mentioned_states: List[Tuple[str, str, int]] = []
+        # capturando también las entidades mencionadas para restringir prioritariamente las relaciones pertinentes
+        mentioned_states: List[Tuple[str, str, int, Set[str]]] = []
         for br in v_sym.behavioral_responses:
             ks = br.kernel_sentence
             if ks is None or not ks.is_valid_nlp:
@@ -434,15 +459,30 @@ def _extract_formal_model(db: Session, symbols: List[LELSymbol]) -> Dict[str, An
             cond_parts = _is_conditional_sentence(text)
             if cond_parts is None:
                 continue
-            cond_clause_low = cond_parts[0].lower()
+            cond_clause, action_clause = cond_parts
+            cond_clause_low = cond_clause.lower()
+
+            cond_subjs, _, cond_objs = _extract_svo_all(cond_clause)
+            act_subjs, _, act_objs = _extract_svo_all(action_clause)
+            mentioned_entities: Set[str] = set(cond_subjs + cond_objs + act_subjs + act_objs)
+
             for st_lemma in state_by_lemma:
                 if st_lemma in cond_clause_low:
-                    mentioned_states.append((st_lemma, text, ks.id))
+                    mentioned_states.append((st_lemma, text, ks.id, mentioned_entities))
 
-        # Restringir cada relación derivada del verbo v por los estados mencionados en v
-        for st_lemma, cond_source, cond_ks_id in mentioned_states:
+        # Restringir prioritariamente relaciones que compartan origen/destino con entidades mencionadas
+        # (fallback a todas las relaciones de v solo si no hay coincidencia explícita)
+        verb_rels = relations_by_verb.get(v_lemma, [])
+        for st_lemma, cond_source, cond_ks_id, mentioned_entities in mentioned_states:
             pred_id = state_by_lemma[st_lemma]["predicate_id"]
-            for rel in relations_by_verb.get(v_lemma, []):
+            matched_rels = [
+                rel
+                for rel in verb_rels
+                if rel["origin"] in mentioned_entities or rel["target"] in mentioned_entities
+            ]
+            target_rels = matched_rels if matched_rels else verb_rels
+
+            for rel in target_rels:
                 t_key = (rel["origin"], v_lemma, rel["target"], st_lemma)
                 if t_key in seen_tuple_keys:
                     continue
@@ -475,18 +515,30 @@ def _extract_formal_model(db: Session, symbols: List[LELSymbol]) -> Dict[str, An
     }
 
 
-def generate_plantuml_diagram(db: Session) -> str:
+def generate_plantuml_diagram(
+    db: Session,
+    project_id: Optional[int] = None,
+    enforce_strict: bool = False,
+) -> str:
     """
     Genera código PlantUML fiel a la Sección 5:
     - Conceptos C = S_LEL ∪ O_LEL como clases (<<Sujeto>>, <<Objeto>>)
     - Estados E_LEL como clases de condición (<<Estado>>) con su predicado verificable
     - Verbos V_LEL como flechas dirigidas entre conceptos, anotadas con [Estado] cuando aplica Regla 4
     """
-    symbols = db.query(LELSymbol).all()
+    symbols = _query_lel_symbols(db, project_id=project_id)
     if not symbols:
         raise ValueError(
             "Violación de pipeline estricto: No se puede generar diagrama PlantUML sin símbolos en el LEL."
         )
+
+    if enforce_strict:
+        audit = verify_lel_guidelines(db, project_id=project_id)
+        if not audit["is_valid"] or len(audit["wsd_warnings"]) > 0:
+            raise StrictModeBlockedError(
+                "Modo estricto activo: resuelve las violaciones de Guidelines y/o alertas de polisemia WSD en el LEL (Paso 2) antes de generar PlantUML.",
+                guidelines_audit=audit,
+            )
 
     formal_model = _extract_formal_model(db, symbols)
 
@@ -543,16 +595,27 @@ def generate_plantuml_diagram(db: Session) -> str:
     ).strip()
 
 
-def generate_formal_knowledge_base(db: Session) -> Dict[str, Any]:
+def generate_formal_knowledge_base(
+    db: Session,
+    project_id: Optional[int] = None,
+    enforce_strict: bool = False,
+) -> Dict[str, Any]:
     """
     Paso 3 del Pipeline Estricto: Genera la Base de Conocimiento Formal (Reglas 1–4: C, R, P
     y tuplas restringidas <c_1, r, c_2> RESTRICTED BY [Estado]), hechos, reglas de producción,
     auditoría de las 6 Guidelines + WSD y diagrama PlantUML EXCLUSIVAMENTE desde el LEL validado.
     """
-    symbols = db.query(LELSymbol).all()
+    symbols = _query_lel_symbols(db, project_id=project_id)
     if not symbols:
         raise ValueError(
             "Violación de pipeline estricto: No existen símbolos en el LEL para generar la Base de Conocimiento Formal."
+        )
+
+    audit = verify_lel_guidelines(db, project_id=project_id)
+    if enforce_strict and (not audit["is_valid"] or len(audit["wsd_warnings"]) > 0):
+        raise StrictModeBlockedError(
+            "Modo estricto activo: corrige las violaciones de Guidelines y/o desambigua los símbolos polisémicos en el LEL (Paso 2) antes de generar la Base de Conocimiento Formal.",
+            guidelines_audit=audit,
         )
 
     facts: List[str] = []
@@ -620,8 +683,7 @@ def generate_formal_knowledge_base(db: Session) -> Dict[str, Any]:
                 )
 
     formal_model = _extract_formal_model(db, symbols)
-    audit = verify_lel_guidelines(db)
-    plantuml = generate_plantuml_diagram(db)
+    plantuml = generate_plantuml_diagram(db, project_id=project_id, enforce_strict=False)
 
     # Persistir reglas formales y snapshot completo
     for rule_data in rules:
@@ -645,6 +707,7 @@ def generate_formal_knowledge_base(db: Session) -> Dict[str, Any]:
             )
 
     snapshot = FormalKnowledgeSnapshot(
+        project_id=project_id,
         facts_json=json.dumps(facts, ensure_ascii=False),
         formal_model_json=json.dumps(formal_model, ensure_ascii=False),
         guidelines_valid=audit["is_valid"],
@@ -657,6 +720,7 @@ def generate_formal_knowledge_base(db: Session) -> Dict[str, Any]:
 
     return {
         "snapshot_id": snapshot.id,
+        "project_id": project_id,
         "facts": facts,
         "rules": rules,
         "formal_model": formal_model,

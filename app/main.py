@@ -21,6 +21,7 @@ from app.models import (
     init_db,
 )
 from app.services.formal_rules import (
+    StrictModeBlockedError,
     generate_formal_knowledge_base,
     generate_plantuml_diagram,
     verify_lel_guidelines,
@@ -121,6 +122,7 @@ def _serialize_lel_symbol(s: LELSymbol) -> Dict[str, Any]:
     )
     return {
         "id": s.id,
+        "project_id": s.project_id,
         "lemma_name": s.lemma_name,
         "category": s.category.value,
         "notion": s.notion,
@@ -158,6 +160,22 @@ def _require_admin_role(
             status_code=403,
             detail="Acción reservada al rol Administrador del Proyecto.",
         )
+
+
+def _resolve_project_strict_mode(
+    db: Session,
+    project_id: Optional[int],
+    enforce_strict: Optional[bool],
+) -> bool:
+    """Resuelve si el Paso 3 debe bloquearse bajo strict_mode."""
+    if enforce_strict is not None:
+        return enforce_strict
+    if project_id is not None:
+        proj = db.query(DomainProject).filter(DomainProject.id == project_id).first()
+        if proj is None:
+            raise HTTPException(status_code=404, detail="Proyecto de dominio no encontrado.")
+        return bool(proj.strict_mode)
+    return False
 
 
 # --- Esquemas Pydantic ---
@@ -209,10 +227,12 @@ class ReviewCreateRequest(BaseModel):
 
 class BuildLELRequest(BaseModel):
     requirement_id: Optional[int] = None
+    project_id: Optional[int] = None
     require_analyst_approval: bool = True
 
 
 class CreateLELSymbolRequest(BaseModel):
+    project_id: Optional[int] = None
     lemma_name: str = Field(..., min_length=1, max_length=150)
     category: LELCategory
     notion: Optional[str] = None
@@ -467,8 +487,14 @@ def create_requirement_and_extract_ks(
 
 
 @app.get("/requirements")
-def list_requirements(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
-    reqs = db.query(RawRequirement).all()
+def list_requirements(
+    project_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+) -> List[Dict[str, Any]]:
+    query = db.query(RawRequirement)
+    if project_id is not None:
+        query = query.filter(RawRequirement.project_id == project_id)
+    reqs = query.all()
     return [
         {
             "id": r.id,
@@ -635,31 +661,54 @@ def api_build_lel(
 ) -> Dict[str, Any]:
     """
     Paso 1 -> Paso 2: Construye los símbolos del LEL exclusivamente a partir de
-    Kernel Sentences validadas y aprobadas.
+    Kernel Sentences validadas y aprobadas, aislados por proyecto cuando se indica project_id.
     """
+    if payload.project_id is not None:
+        proj = db.query(DomainProject).filter(DomainProject.id == payload.project_id).first()
+        if proj is None:
+            raise HTTPException(status_code=404, detail="Proyecto de dominio no encontrado.")
+
     try:
         symbols = build_lel_from_validated_ks(
             db=db,
             requirement_id=payload.requirement_id,
             require_analyst_approval=payload.require_analyst_approval,
+            project_id=payload.project_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return {
         "built_symbols_count": len(symbols),
+        "project_id": payload.project_id,
         "symbols": [_serialize_lel_symbol(s) for s in symbols],
     }
 
 
 @app.get("/lel")
 def list_lel_symbols(
-    lsa_threshold: float = 0.75,
+    project_id: Optional[int] = None,
+    lsa_threshold: Optional[float] = None,
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    symbols = db.query(LELSymbol).all()
-    similar_pairs = find_similar_symbols_lsa(symbols, threshold=lsa_threshold)
+    effective_threshold = lsa_threshold if lsa_threshold is not None else 0.75
+    query = db.query(LELSymbol)
+    if project_id is not None:
+        proj = db.query(DomainProject).filter(DomainProject.id == project_id).first()
+        if proj is None:
+            raise HTTPException(status_code=404, detail="Proyecto de dominio no encontrado.")
+        query = query.filter(LELSymbol.project_id == project_id)
+        if lsa_threshold is None and proj.lsa_threshold is not None:
+            effective_threshold = proj.lsa_threshold
+
+    symbols = query.all()
+    similar_pairs = find_similar_symbols_lsa(symbols, threshold=effective_threshold)
+    lsa_mode = "lsi" if len(symbols) >= 5 else "bow_small_glossary"
     return {
+        "project_id": project_id,
+        "lsa_threshold": effective_threshold,
+        "lsa_mode": lsa_mode,
+        "lsa_low_sample_warning": 0 < len(symbols) < 5,
         "symbols": [_serialize_lel_symbol(s) for s in symbols],
         "lsa_similar_pairs": similar_pairs,
         "guiding_questions": LEL_GUIDING_QUESTIONS,
@@ -675,8 +724,18 @@ def create_lel_symbol_manual(
     Sección 2.2: Crea manualmente un símbolo curado del LEL.
     Toda respuesta comportamental provista DEBE pasar validate_kernel_sentence (Guideline 1).
     """
+    if payload.project_id is not None:
+        proj = db.query(DomainProject).filter(DomainProject.id == payload.project_id).first()
+        if proj is None:
+            raise HTTPException(status_code=404, detail="Proyecto de dominio no encontrado.")
+
     lemma = payload.lemma_name.strip().lower()
-    existing = db.query(LELSymbol).filter(LELSymbol.lemma_name == lemma).first()
+    existing_query = db.query(LELSymbol).filter(LELSymbol.lemma_name == lemma)
+    if payload.project_id is not None:
+        existing_query = existing_query.filter(LELSymbol.project_id == payload.project_id)
+    else:
+        existing_query = existing_query.filter(LELSymbol.project_id.is_(None))
+    existing = existing_query.first()
     if existing is not None:
         raise HTTPException(status_code=409, detail=f"El símbolo '{lemma}' ya existe en el LEL.")
 
@@ -699,6 +758,7 @@ def create_lel_symbol_manual(
 
     notion_val = payload.notion.strip() if payload.notion else get_wordnet_notion(lemma, payload.category)
     symbol = LELSymbol(
+        project_id=payload.project_id,
         lemma_name=lemma,
         category=payload.category,
         notion=notion_val,
@@ -710,13 +770,31 @@ def create_lel_symbol_manual(
     db.flush()
 
     if validated_texts:
-        req = db.query(RawRequirement).first()
+        req_query = db.query(RawRequirement)
+        if payload.project_id is not None:
+            req_query = req_query.filter(RawRequirement.project_id == payload.project_id)
+        else:
+            req_query = req_query.filter(RawRequirement.project_id.is_(None))
+        req = req_query.first()
         if req is None:
-            req = RawRequirement(source="Curación LEL Manual", original_text=" ".join(validated_texts))
+            req = RawRequirement(
+                project_id=payload.project_id,
+                source="Curación LEL Manual",
+                original_text=" ".join(validated_texts),
+            )
             db.add(req)
             db.flush()
         for sent in validated_texts:
-            ks = db.query(KernelSentence).filter(KernelSentence.sentence_text == sent).first()
+            ks_query = (
+                db.query(KernelSentence)
+                .join(RawRequirement, KernelSentence.requirement_id == RawRequirement.id)
+                .filter(KernelSentence.sentence_text == sent)
+            )
+            if payload.project_id is not None:
+                ks_query = ks_query.filter(RawRequirement.project_id == payload.project_id)
+            else:
+                ks_query = ks_query.filter(RawRequirement.project_id.is_(None))
+            ks = ks_query.first()
             if ks is None:
                 ks = KernelSentence(
                     requirement_id=req.id,
@@ -790,11 +868,29 @@ def add_lel_behavioral_response(
                 status_code=400,
                 detail=f"Violación de Guideline 1: {', '.join(val['errors'])}",
             )
-        ks = db.query(KernelSentence).filter(KernelSentence.sentence_text == clean_text).first()
+        ks_query = (
+            db.query(KernelSentence)
+            .join(RawRequirement, KernelSentence.requirement_id == RawRequirement.id)
+            .filter(KernelSentence.sentence_text == clean_text)
+        )
+        if sym.project_id is not None:
+            ks_query = ks_query.filter(RawRequirement.project_id == sym.project_id)
+        else:
+            ks_query = ks_query.filter(RawRequirement.project_id.is_(None))
+        ks = ks_query.first()
         if ks is None:
-            req = db.query(RawRequirement).first()
+            req_query = db.query(RawRequirement)
+            if sym.project_id is not None:
+                req_query = req_query.filter(RawRequirement.project_id == sym.project_id)
+            else:
+                req_query = req_query.filter(RawRequirement.project_id.is_(None))
+            req = req_query.first()
             if req is None:
-                req = RawRequirement(source="Curación LEL Manual", original_text=clean_text)
+                req = RawRequirement(
+                    project_id=sym.project_id,
+                    source="Curación LEL Manual",
+                    original_text=clean_text,
+                )
                 db.add(req)
                 db.flush()
             ks = KernelSentence(
@@ -827,6 +923,87 @@ def add_lel_behavioral_response(
     return _serialize_lel_symbol(sym)
 
 
+@app.post("/lel/symbols/{symbol_id}/reviews", status_code=201)
+def add_lel_symbol_review(
+    symbol_id: int,
+    payload: ReviewCreateRequest,
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Sección 4.1 (Peer Review en LEL): Registra comentario, solicitud de cambios o aprobación de par."""
+    sym = db.query(LELSymbol).filter(LELSymbol.id == symbol_id).first()
+    if sym is None:
+        raise HTTPException(status_code=404, detail="Símbolo LEL no encontrado.")
+
+    decision = payload.decision.strip().lower()
+    if decision not in ("comment", "request_changes", "approve"):
+        raise HTTPException(
+            status_code=400,
+            detail="Decisión inválida. Use 'comment', 'request_changes' o 'approve'.",
+        )
+
+    author_name = payload.author_name.strip()
+    if payload.author_id is not None:
+        user = db.query(User).filter(User.id == payload.author_id).first()
+        if user is not None:
+            author_name = user.display_name
+
+    review = ReviewComment(
+        target_type="lel",
+        target_id=sym.id,
+        author_id=payload.author_id,
+        author_name=author_name,
+        decision=decision,
+        comment_text=payload.comment_text.strip(),
+    )
+    db.add(review)
+
+    if decision == "request_changes":
+        sym.review_status = "changes_requested"
+    elif decision == "approve":
+        sym.review_status = "approved"
+
+    db.commit()
+    db.refresh(review)
+    db.refresh(sym)
+    return {
+        "review": {
+            "id": review.id,
+            "target_type": review.target_type,
+            "target_id": review.target_id,
+            "author_id": review.author_id,
+            "author_name": review.author_name,
+            "decision": review.decision,
+            "comment_text": review.comment_text,
+        },
+        "symbol": _serialize_lel_symbol(sym),
+    }
+
+
+@app.get("/lel/symbols/{symbol_id}/reviews")
+def list_lel_symbol_reviews(
+    symbol_id: int,
+    db: Session = Depends(get_db),
+) -> List[Dict[str, Any]]:
+    reviews = (
+        db.query(ReviewComment)
+        .filter(ReviewComment.target_type == "lel", ReviewComment.target_id == symbol_id)
+        .order_by(ReviewComment.id.asc())
+        .all()
+    )
+    return [
+        {
+            "id": r.id,
+            "target_type": r.target_type,
+            "target_id": r.target_id,
+            "author_id": r.author_id,
+            "author_name": r.author_name,
+            "decision": r.decision,
+            "comment_text": r.comment_text,
+        }
+        for r in reviews
+    ]
+
+
 @app.delete("/lel/symbols/{symbol_id}")
 def delete_lel_symbol(symbol_id: int, db: Session = Depends(get_db)) -> Dict[str, Any]:
     sym = db.query(LELSymbol).filter(LELSymbol.id == symbol_id).first()
@@ -841,29 +1018,73 @@ def delete_lel_symbol(symbol_id: int, db: Session = Depends(get_db)) -> Dict[str
 # --- Endpoints de Base de Conocimiento Formal, Auditoría y PlantUML (Paso 3) ---
 
 @app.get("/formal/knowledge-base")
-def api_get_formal_knowledge_base(db: Session = Depends(get_db)) -> Dict[str, Any]:
+def api_get_formal_knowledge_base(
+    project_id: Optional[int] = None,
+    enforce_strict: Optional[bool] = None,
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
     """
     Paso 2 -> Paso 3: Genera la Base de Conocimiento Formal (Reglas 1-4: C, R, P y tuplas restringidas),
     auditoría de directrices del LEL (Guidelines 1-6 + WSD) y diagrama PlantUML.
+    Bajo strict_mode bloquea con HTTP 409 si hay violaciones de Guidelines o polisemia WSD pendiente.
     """
+    is_strict = _resolve_project_strict_mode(db, project_id, enforce_strict)
     try:
-        return generate_formal_knowledge_base(db)
+        return generate_formal_knowledge_base(
+            db,
+            project_id=project_id,
+            enforce_strict=is_strict,
+        )
+    except StrictModeBlockedError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": str(exc),
+                "guidelines_audit": exc.guidelines_audit,
+                "wsd_warnings": exc.guidelines_audit.get("wsd_warnings", []),
+            },
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/formal/plantuml")
-def api_get_plantuml(db: Session = Depends(get_db)) -> Dict[str, str]:
+def api_get_plantuml(
+    project_id: Optional[int] = None,
+    enforce_strict: Optional[bool] = None,
+    db: Session = Depends(get_db),
+) -> Dict[str, str]:
+    is_strict = _resolve_project_strict_mode(db, project_id, enforce_strict)
     try:
-        diagram = generate_plantuml_diagram(db)
+        diagram = generate_plantuml_diagram(
+            db,
+            project_id=project_id,
+            enforce_strict=is_strict,
+        )
         return {"plantuml": diagram}
+    except StrictModeBlockedError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": str(exc),
+                "guidelines_audit": exc.guidelines_audit,
+                "wsd_warnings": exc.guidelines_audit.get("wsd_warnings", []),
+            },
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/formal/audit")
-def api_audit_lel(db: Session = Depends(get_db)) -> Dict[str, Any]:
-    return verify_lel_guidelines(db)
+def api_audit_lel(
+    project_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    if project_id is not None:
+        proj = db.query(DomainProject).filter(DomainProject.id == project_id).first()
+        if proj is None:
+            raise HTTPException(status_code=404, detail="Proyecto de dominio no encontrado.")
+    return verify_lel_guidelines(db, project_id=project_id)
 
 
 # --- Endpoints de Evaluación de Usabilidad SUS (Sección 4.2) ---
@@ -920,12 +1141,19 @@ def api_submit_sus_evaluation(
 
 
 @app.get("/sus/summary")
-def api_get_sus_summary(db: Session = Depends(get_db)) -> Dict[str, Any]:
-    records = db.query(SUSEvaluation).order_by(SUSEvaluation.id.asc()).all()
+def api_get_sus_summary(
+    project_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    query = db.query(SUSEvaluation)
+    if project_id is not None:
+        query = query.filter(SUSEvaluation.project_id == project_id)
+    records = query.order_by(SUSEvaluation.id.asc()).all()
     count = len(records)
     mean_score = round(sum(r.sus_score for r in records) / count, 2) if count > 0 else None
     overall_grade = classify_sus_grade(mean_score) if mean_score is not None else None
     return {
+        "project_id": project_id,
         "count": count,
         "mean_score": mean_score,
         "overall_grade": overall_grade,
@@ -933,6 +1161,7 @@ def api_get_sus_summary(db: Session = Depends(get_db)) -> Dict[str, Any]:
         "evaluations": [
             {
                 "id": r.id,
+                "project_id": r.project_id,
                 "participant_name": r.participant_name,
                 "participant_role": r.participant_role,
                 "sus_score": r.sus_score,

@@ -2,10 +2,12 @@
 import { ref } from "vue";
 import { usePipelineStore } from "../stores/pipelineStore";
 import { exportPlantUMLDesktop, isTauriDesktop } from "../utils/desktopBridge";
+import FormalDiagramSvg from "./FormalDiagramSvg.vue";
 
 const store = usePipelineStore();
 const copied = ref(false);
 const exportedPath = ref<string | null>(null);
+const diagramTab = ref<"code" | "svg">("code");
 const inDesktop = isTauriDesktop();
 
 async function copyPlantUML() {
@@ -24,7 +26,9 @@ async function savePlantUMLNative() {
       "lel_diagram.puml",
       store.formalKB.plantuml
     );
-    exportedPath.value = saved;
+    if (saved) {
+      exportedPath.value = saved;
+    }
   } catch (err) {
     store.errorMessage =
       err instanceof Error ? err.message : "Error al exportar archivo PlantUML.";
@@ -34,8 +38,62 @@ async function savePlantUMLNative() {
 
 <template>
   <section class="space-y-4">
+    <!-- Panel de bloqueo por strict_mode (HTTP 409 Conflict) -->
     <div
-      v-if="!store.formalKB"
+      v-if="store.formalBlockedDetail"
+      data-testid="strict-blocked-panel"
+      class="p-5 rounded-lg border border-amber-700/80 bg-amber-950/30 space-y-4 text-xs"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-amber-300">
+            Paso 3 Bloqueado por Modo Estricto (HTTP 409)
+          </h2>
+          <p class="text-slate-300 mt-1">
+            {{ store.formalBlockedDetail.message }}
+          </p>
+        </div>
+        <button
+          type="button"
+          @click="store.activeStep = 2"
+          class="px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition"
+        >
+          ← Corregir en Etapa 2 (Léxico LEL)
+        </button>
+      </div>
+
+      <div
+        v-if="store.formalBlockedDetail.guidelines_audit.violations.length > 0"
+        class="p-3 rounded border border-rose-800 bg-rose-950/40 space-y-1.5 text-rose-200"
+      >
+        <div class="font-semibold text-rose-300">Violaciones de Guidelines detectadas:</div>
+        <div
+          v-for="(v, idx) in store.formalBlockedDetail.guidelines_audit.violations"
+          :key="idx"
+        >
+          <strong>{{ v.guideline }}:</strong> {{ v.detail }}
+        </div>
+      </div>
+
+      <div
+        v-if="store.formalBlockedDetail.wsd_warnings.length > 0"
+        class="p-3 rounded border border-amber-800 bg-slate-950/70 space-y-1.5 text-amber-200"
+      >
+        <div class="font-semibold text-amber-300">
+          Símbolos polisémicos pendientes de desambiguación WSD (Regla NLP 6):
+        </div>
+        <div
+          v-for="(w, idx) in store.formalBlockedDetail.wsd_warnings"
+          :key="idx"
+        >
+          ⚠ <strong class="font-mono">{{ w.symbol }}</strong> ({{ w.category }}, {{ w.sense_count }} acepciones):
+          {{ w.detail }}
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-else-if="!store.formalKB"
       class="p-6 rounded-lg border border-slate-800 bg-slate-900/60 text-center space-y-3"
     >
       <p class="text-sm text-slate-300">
@@ -225,12 +283,12 @@ async function savePlantUMLNative() {
           </div>
         </div>
 
-        <!-- Columna 3: Diagrama PlantUML -->
+        <!-- Columna 3: Diagrama PlantUML + Vista Previa Visual SVG local -->
         <div class="p-4 rounded-lg border border-slate-800 bg-slate-900/80 space-y-3 flex flex-col justify-between">
-          <div class="space-y-2">
-            <div class="flex items-center justify-between gap-2">
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Código Diagrama PlantUML (Jinja2)
+                Diagrama Conceptual &amp; PlantUML
               </span>
               <div class="flex items-center gap-1.5">
                 <button
@@ -250,13 +308,52 @@ async function savePlantUMLNative() {
                 </button>
               </div>
             </div>
+
+            <!-- Pestañas Código PlantUML vs Vista Previa SVG -->
+            <div class="flex items-center gap-1 text-xs">
+              <button
+                type="button"
+                @click="diagramTab = 'code'"
+                class="px-2.5 py-1 rounded font-semibold transition"
+                :class="
+                  diagramTab === 'code'
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                "
+              >
+                Código PlantUML
+              </button>
+              <button
+                v-if="store.formalKB.formal_model"
+                type="button"
+                data-testid="tab-svg-preview"
+                @click="diagramTab = 'svg'"
+                class="px-2.5 py-1 rounded font-semibold transition"
+                :class="
+                  diagramTab === 'svg'
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                "
+              >
+                Vista Previa SVG
+              </button>
+            </div>
+
             <div
               v-if="exportedPath"
               class="p-2 rounded border border-emerald-700/60 bg-emerald-950/40 text-xs font-mono text-emerald-300"
             >
               ✓ Archivo guardado nativamente: {{ exportedPath }}
             </div>
-            <pre class="p-3 rounded-md bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed max-h-96">{{ store.formalKB.plantuml }}</pre>
+
+            <FormalDiagramSvg
+              v-if="diagramTab === 'svg' && store.formalKB.formal_model"
+              :formal-model="store.formalKB.formal_model"
+            />
+            <pre
+              v-else
+              class="p-3 rounded-md bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed max-h-96"
+            >{{ store.formalKB.plantuml }}</pre>
           </div>
 
           <div class="text-xs text-slate-400 pt-2 border-t border-slate-800">

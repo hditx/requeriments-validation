@@ -1,6 +1,21 @@
 export type LELCategory = "Sujeto" | "Objeto" | "Verbo" | "Estado";
 export type UserRole = "admin" | "analyst";
 
+export interface DomainProjectItem {
+  id: number;
+  name: string;
+  scope_description: string | null;
+  out_of_scope: string | null;
+  lsa_threshold: number;
+  strict_mode: boolean;
+}
+
+export interface FormalStrictBlockedDetail {
+  message: string;
+  guidelines_audit: GuidelinesAudit;
+  wsd_warnings: WSDWarningItem[];
+}
+
 export interface NLPCapabilities {
   spacy_model: string;
   spacy_pipes: string[];
@@ -82,6 +97,7 @@ export interface WSDInfo {
 
 export interface LELSymbolItem {
   id: number;
+  project_id?: number | null;
   lemma_name: string;
   category: LELCategory;
   notion: string | null;
@@ -105,6 +121,10 @@ export interface LSASimilarPair {
 }
 
 export interface LELResponse {
+  project_id?: number | null;
+  lsa_threshold?: number;
+  lsa_mode?: "lsi" | "bow_small_glossary";
+  lsa_low_sample_warning?: boolean;
   symbols: LELSymbolItem[];
   lsa_similar_pairs: LSASimilarPair[];
   guiding_questions?: Record<LELCategory, { notion: string; behavioral_responses: string }>;
@@ -187,6 +207,7 @@ export interface FormalModel {
 
 export interface FormalKnowledgeBase {
   snapshot_id?: number;
+  project_id?: number | null;
   facts: string[];
   rules: FormalRuleItem[];
   formal_model?: FormalModel;

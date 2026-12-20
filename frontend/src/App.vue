@@ -16,6 +16,14 @@ const store = usePipelineStore();
 const isDesktop = ref<boolean>(false);
 const desktopInfo = ref<DesktopRuntimeInfo | null>(null);
 
+// Modal simple de creación de proyecto (habilitado en rol admin)
+const showProjectModal = ref<boolean>(false);
+const newProjectName = ref<string>("");
+const newProjectScope = ref<string>("");
+const newProjectOutOfScope = ref<string>("");
+const newProjectLsa = ref<number>(0.75);
+const newProjectStrict = ref<boolean>(true);
+
 function goToStep(step: 0 | 1 | 2 | 3) {
   store.showSUSPanel = false;
   store.activeStep = step;
@@ -23,8 +31,32 @@ function goToStep(step: 0 | 1 | 2 | 3) {
 
 async function toggleSUS() {
   store.showSUSPanel = !store.showSUSPanel;
-  if (store.showSUSPanel && store.susQuestions.length === 0) {
+  if (store.showSUSPanel) {
     await store.loadSUSData();
+  }
+}
+
+function handleProjectSelect(event: Event) {
+  const val = (event.target as HTMLSelectElement).value;
+  store.selectProject(val === "" ? null : Number(val));
+}
+
+async function handleCreateProject() {
+  if (!newProjectName.value.trim()) return;
+  const created = await store.createProject({
+    name: newProjectName.value.trim(),
+    scope_description: newProjectScope.value.trim() || undefined,
+    out_of_scope: newProjectOutOfScope.value.trim() || undefined,
+    lsa_threshold: newProjectLsa.value,
+    strict_mode: newProjectStrict.value,
+  });
+  if (created) {
+    newProjectName.value = "";
+    newProjectScope.value = "";
+    newProjectOutOfScope.value = "";
+    newProjectLsa.value = 0.75;
+    newProjectStrict.value = true;
+    showProjectModal.value = false;
   }
 }
 
@@ -34,6 +66,9 @@ onMounted(async () => {
     desktopInfo.value = await fetchDesktopRuntimeInfo();
   }
   await store.checkBackendStatus();
+  if (store.backendOnline) {
+    await store.fetchProjects();
+  }
 });
 </script>
 
@@ -70,7 +105,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Estado de Conexión Backend, NLP, Rol, SUS y Stepper -->
+        <!-- Estado de Conexión Backend, NLP, Proyecto Activo, Rol, SUS y Stepper -->
         <div class="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
@@ -102,9 +137,41 @@ onMounted(async () => {
             }}
           </span>
 
+          <!-- Selector de Proyecto Activo (aislamiento multi-proyecto) -->
+          <div class="flex items-center gap-1.5">
+            <select
+              :value="store.activeProjectId ?? ''"
+              aria-label="Proyecto activo"
+              data-testid="project-selector"
+              @change="handleProjectSelect"
+              class="px-2 py-1 rounded-md border border-slate-700 bg-slate-800 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+            >
+              <option value="">Proyecto: Global (sin aislar)</option>
+              <option v-for="proj in store.projects" :key="proj.id" :value="proj.id">
+                {{ proj.name }}{{ proj.strict_mode ? " [Estricto]" : "" }}
+              </option>
+            </select>
+
+            <button
+              type="button"
+              :disabled="store.activeRole !== 'admin'"
+              :title="
+                store.activeRole === 'admin'
+                  ? 'Crear nuevo proyecto de dominio'
+                  : 'Cambia al rol Administrador para crear proyectos'
+              "
+              data-testid="new-project-btn"
+              @click="showProjectModal = !showProjectModal"
+              class="px-2 py-1 rounded-md border border-indigo-600/70 bg-indigo-950/60 hover:bg-indigo-900/60 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-indigo-200 transition"
+            >
+              + Nuevo Proyecto
+            </button>
+          </div>
+
           <select
             v-model="store.activeRole"
             aria-label="Rol activo"
+            data-testid="role-selector"
             class="px-2 py-1 rounded-md border border-slate-700 bg-slate-800 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
           >
             <option value="analyst">Rol: Experto / Analista</option>
@@ -167,7 +234,7 @@ onMounted(async () => {
             <span class="text-slate-600">→</span>
             <button
               type="button"
-              :disabled="!store.canGenerateFormalKB && !store.formalKB"
+              :disabled="!store.canGenerateFormalKB && !store.formalKB && !store.formalBlockedDetail"
               @click="goToStep(3)"
               class="px-3 py-1.5 rounded-md font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
               :class="
@@ -185,6 +252,80 @@ onMounted(async () => {
 
     <!-- Contenido Principal -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-6 py-6 space-y-4">
+      <!-- Panel/Modal inline para crear nuevo proyecto de dominio (Rol Administrador) -->
+      <div
+        v-if="showProjectModal"
+        data-testid="create-project-modal"
+        class="p-4 rounded-lg border border-indigo-700/70 bg-slate-900 space-y-3 text-xs"
+      >
+        <div class="flex items-center justify-between">
+          <strong class="text-sm text-indigo-300">Nuevo Proyecto de Dominio (Administrador)</strong>
+          <button
+            type="button"
+            @click="showProjectModal = false"
+            class="text-slate-400 hover:text-white px-2"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="space-y-1">
+            <span class="text-slate-300 font-semibold">Nombre del proyecto</span>
+            <input
+              v-model="newProjectName"
+              type="text"
+              placeholder="Ej. Dominio Bancario Estricto"
+              class="w-full px-3 py-1.5 rounded border border-slate-700 bg-slate-950 text-slate-100"
+            />
+          </label>
+          <label class="space-y-1">
+            <span class="text-slate-300 font-semibold">Umbral LSA (0.1 – 1.0)</span>
+            <input
+              v-model.number="newProjectLsa"
+              type="number"
+              min="0.1"
+              max="1.0"
+              step="0.05"
+              class="w-full px-3 py-1.5 rounded border border-slate-700 bg-slate-950 text-slate-100"
+            />
+          </label>
+          <label class="space-y-1">
+            <span class="text-slate-300 font-semibold">Alcance del dominio</span>
+            <input
+              v-model="newProjectScope"
+              type="text"
+              placeholder="Ej. Gestión de cuentas, depósitos y retiros"
+              class="w-full px-3 py-1.5 rounded border border-slate-700 bg-slate-950 text-slate-100"
+            />
+          </label>
+          <label class="space-y-1">
+            <span class="text-slate-300 font-semibold">Fuera de alcance</span>
+            <input
+              v-model="newProjectOutOfScope"
+              type="text"
+              placeholder="Ej. Diseño de base de datos o UI"
+              class="w-full px-3 py-1.5 rounded border border-slate-700 bg-slate-950 text-slate-100"
+            />
+          </label>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <label class="flex items-center gap-2 text-slate-200 cursor-pointer">
+            <input v-model="newProjectStrict" type="checkbox" class="rounded border-slate-700" />
+            <span>
+              <strong>Modo estricto (strict_mode):</strong> exige aprobación humana de KS y bloquea Paso 3 si hay violaciones o polisemia WSD pendiente.
+            </span>
+          </label>
+          <button
+            type="button"
+            :disabled="store.loading || !newProjectName.trim()"
+            @click="handleCreateProject()"
+            class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-semibold text-white"
+          >
+            Crear y Seleccionar Proyecto
+          </button>
+        </div>
+      </div>
+
       <div
         v-if="store.errorMessage"
         class="p-3 rounded-lg border border-rose-700 bg-rose-950/60 text-xs text-rose-200 flex items-center justify-between"

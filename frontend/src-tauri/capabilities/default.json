@@ -4,6 +4,7 @@
   "description": "Capacidad por defecto para la ventana principal de escritorio",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "dialog:default"
   ]
 }

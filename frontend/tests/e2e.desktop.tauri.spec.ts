@@ -31,9 +31,13 @@ describe("Desktop End-to-End Flow (Tauri v2 Native Runtime + IPC + Strict Pipeli
         };
       }
 
+      if (cmd === "plugin:dialog|save") {
+        return "/home/hditx/Documentos/lel_diagram.puml";
+      }
+
       if (cmd === "export_plantuml_file") {
-        const args = payload as { filename: string; content: string };
-        return `/tmp/${args.filename}`;
+        const args = payload as { filename: string; content: string; targetPath?: string };
+        return args.targetPath || `/tmp/${args.filename}`;
       }
 
       return null;
@@ -275,17 +279,21 @@ describe("Desktop End-to-End Flow (Tauri v2 Native Runtime + IPC + Strict Pipeli
     await saveDesktopBtn!.trigger("click");
     await flushPromises();
 
+    const dialogCall = ipcCalls.find((c) => c.cmd === "plugin:dialog|save");
+    expect(dialogCall).toBeDefined();
+
     const exportCall = ipcCalls.find((c) => c.cmd === "export_plantuml_file");
     expect(exportCall).toBeDefined();
     expect(exportCall!.payload.filename).toBe("lel_diagram.puml");
     expect(exportCall!.payload.content).toBe(expectedPlantUml);
+    expect(exportCall!.payload.targetPath).toBe("/home/hditx/Documentos/lel_diagram.puml");
 
     expect(wrapper.text()).toContain(
-      "✓ Archivo guardado nativamente: /tmp/lel_diagram.puml"
+      "✓ Archivo guardado nativamente: /home/hditx/Documentos/lel_diagram.puml"
     );
   });
 
-  it("valida la configuración nativa de Tauri v2 (tauri.conf.json, uso exclusivo de pnpm, CSP y comandos Rust)", () => {
+  it("valida la configuración nativa de Tauri v2 (tauri.conf.json, uso exclusivo de pnpm, CSP, plugin-dialog y comandos Rust)", () => {
     const tauriConfPath = path.resolve(__dirname, "../src-tauri/tauri.conf.json");
     const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, "utf-8"));
 
@@ -295,11 +303,27 @@ describe("Desktop End-to-End Flow (Tauri v2 Native Runtime + IPC + Strict Pipeli
     expect(tauriConf.build.frontendDist).toBe("../dist");
     expect(tauriConf.app.security.csp).toContain("http://localhost:8000");
 
-    // Verificar registro de comandos IPC en src-tauri/src/lib.rs
+    // Verificar plugin-dialog en Cargo.toml y capabilities/default.json
+    const cargoToml = fs.readFileSync(
+      path.resolve(__dirname, "../src-tauri/Cargo.toml"),
+      "utf-8"
+    );
+    expect(cargoToml).toContain('tauri-plugin-dialog = "2"');
+
+    const capabilities = JSON.parse(
+      fs.readFileSync(
+        path.resolve(__dirname, "../src-tauri/capabilities/default.json"),
+        "utf-8"
+      )
+    );
+    expect(capabilities.permissions).toContain("dialog:default");
+
+    // Verificar registro de comandos IPC y plugin en src-tauri/src/lib.rs
     const libRsPath = path.resolve(__dirname, "../src-tauri/src/lib.rs");
     const libRsContent = fs.readFileSync(libRsPath, "utf-8");
     expect(libRsContent).toContain("pub fn get_desktop_runtime_info()");
     expect(libRsContent).toContain("pub fn export_plantuml_file(");
+    expect(libRsContent).toContain("tauri_plugin_dialog::init()");
     expect(libRsContent).toContain("tauri::generate_handler![");
   });
 });

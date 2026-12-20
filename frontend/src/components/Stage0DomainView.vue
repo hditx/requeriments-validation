@@ -44,18 +44,32 @@ const store = usePipelineStore();
           </select>
         </label>
 
-        <label class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
-          <input
-            v-model="store.autoApproveValid"
-            type="checkbox"
-            class="rounded border-slate-700 bg-slate-950 text-indigo-500"
-          />
-          <span>Auto-aprobar KS que pasen el filtro NLP</span>
-        </label>
+        <div class="space-y-1">
+          <label
+            class="flex items-center gap-2 text-sm cursor-pointer"
+            :class="store.isStrictProject ? 'text-slate-500 cursor-not-allowed' : 'text-slate-300'"
+          >
+            <input
+              v-model="store.autoApproveValid"
+              type="checkbox"
+              :disabled="store.isStrictProject"
+              data-testid="auto-approve-checkbox"
+              class="rounded border-slate-700 bg-slate-950 text-indigo-500 disabled:opacity-40"
+            />
+            <span>Auto-aprobar KS que pasen el filtro NLP</span>
+          </label>
+          <p
+            v-if="store.isStrictProject"
+            data-testid="strict-mode-notice"
+            class="text-[11px] text-amber-300/90 leading-snug"
+          >
+            Deshabilitado por <strong>strict_mode</strong> del proyecto activo: toda KS requiere validación humana explícita.
+          </p>
+        </div>
 
         <div class="pt-2 border-t border-slate-800 space-y-2">
           <div class="text-xs text-slate-400">Cargar casos de estudio de regresión:</div>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <button
               type="button"
               @click="store.loadPreset('bank')"
@@ -69,6 +83,13 @@ const store = usePipelineStore();
               class="px-3 py-1.5 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium transition"
             >
               Caso Agrícola
+            </button>
+            <button
+              type="button"
+              @click="store.loadPreset('agroNormalized')"
+              class="px-3 py-1.5 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-medium transition"
+            >
+              Agrícola Normalizado
             </button>
           </div>
         </div>
